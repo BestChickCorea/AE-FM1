@@ -1,0 +1,598 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* AE FM1 on fm1-base: the panel, the screen, the sounds, what is saved. A first cut, to play the engine with.
+ * EDIT oscillators, ENV filter then its envelope then the amp's, LFO, SEQ voices, FX effects, GLO the board and the
+ * second page, HOME the four macros over a picture of the board. The four knobs are what the screen says.
+ * SELECT the sound, PRESETS the board, ALGORITHM poly, mono, unison. PLAY plays by itself (SEL + PLAY: how).
+ * REC tunes the voices, SEL + REC fits new parts (REROLL). SAVE, SELECT a place, SAVE. GLO held: large print. */
+#include "fastmath.h"
+#include "lossy_dsp.h"
+#include "sounds.inc"
+#include "ae_glyph.h"
+
+#define SR 44117.647f
+#define NUSER 12u
+#define NSLOTS (NSOUNDS + NUSER)
+#define MAGIC 0x3159534Cu                /* "LSY1" */
+
+/* a sound as it is kept: every parameter in order, how many there were, and its own board */
+typedef struct {
+    uint32_t magic;
+    char name[16];
+    uint8_t n, waves, rsv[2];            /* waves: 1, a wave is a place on the morph; 0, a choice of three (the first build) */
+    int16_t p[64];
+    lossy_board_t board;
+    uint8_t pad[3];
+} patch_t;
+typedef struct {
+    uint32_t magic, seed;
+    uint8_t slot;
+    int8_t octave;
+    uint8_t how, nsounds;                /* nsounds: the built-in sounds there were, so slot stays yours (0: 12) */
+} settings_t;
+
+static PLAT_POOL lossy_fxmem_t fxmem;
+static PLAT_POOL lossy_t eng;
+static PLAT_POOL patch_t user[NUSER];
+static settings_t set;
+static uint32_t old_seed;
+static char name[16];
+static lossy_board_t board;              /* as it is now, ready-made or your own */
+static int two_cores;
+
+/* ------------------------------------------------------------------ audio --- */
+/* PLAY: your last chord by itself. how 0: note by note; 1: the chord, again and again; 2: held */
+static volatile uint8_t playing, chord_n;
+static volatile uint8_t chord[6];
+static uint32_t play_t, play_i;
+static int32_t play_on[6];
+static uint32_t play_on_n;
+static volatile uint8_t testing;         /* PLAY on the LOAD page: six notes held, whatever PLAY is set to */
+static const uint8_t SIX[6] = {45, 57, 60, 64, 67, 72};
+static void play_off(void)
+{
+    uint32_t i;
+    for (i = 0; i < play_on_n; i++)
+        lossy_note_off(&eng, play_on[i]);
+    play_on_n = 0;
+}
+static void play_note(int32_t n)
+{
+    lossy_note_on(&eng, n, 100);
+    if (play_on_n < 6u)
+        play_on[play_on_n++] = n;
+}
+static void play_step(void)              /* once a control step */
+{
+    static uint8_t was;
+    const uint32_t how = testing ? 2u : set.how, beat = how == 1u ? 1378u : 276u;       /* a second; a fifth */
+    uint32_t i, n = testing ? 6u : chord_n;
+    if (!playing || !n) {
+        if (was)
+            play_off(), was = 0, play_t = 0;
+        return;
+    }
+    if (!was)
+        was = 1, play_t = 0, play_i = 0;
+    if (how == 2u) {
+        if (!play_t)
+            for (i = 0; i < n; i++)
+                play_note(testing ? SIX[i] : chord[i]);
+        play_t = 1;
+        return;
+    }
+    if (play_t == beat * 7u / 10u && how == 1u)
+        play_off();
+    if (play_t++ % beat == 0u) {
+        if (how == 1u) {
+            play_t = 1;
+            for (i = 0; i < n; i++)
+                play_note(chord[i]);
+        } else {                         /* three sound at a time, so the voices have neighbours */
+            const uint32_t up = 2u * n > 2u ? 2u * n - 2u : 1u, k = play_i++ % up;
+            if (play_on_n >= 3u) {
+                lossy_note_off(&eng, play_on[0]);
+                for (i = 1; i < play_on_n; i++)
+                    play_on[i - 1u] = play_on[i];
+                play_on_n--;
+            }
+            play_note(chord[k < n ? k : up - k]);
+        }
+    }
+}
+
+static float mix_b[LOSSY_STEP];
+static void cpu1_job(uint32_t arg) { (void)arg; PLAT_FAR(lossy_voices)(&eng, LOSSY_SPLIT, LOSSY_VOICES, mix_b); }
+
+void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
+{
+    static float now;
+    const float gain = (float)master_q12 * (1.0f / 4096.0f) * 8300000.0f;
+    float a[LOSSY_STEP], l[LOSSY_STEP], r[LOSSY_STEP];
+    uint32_t pkt, i, at;
+    int port;
+    while (plat_midi_in(&pkt, &port)) {
+        const uint32_t st = pkt >> 8 & 0xF0u, d1 = pkt >> 16 & 0x7Fu, d2 = pkt >> 24 & 0x7Fu;
+        if (st == 0x90u && d2)
+            lossy_note_on(&eng, (int32_t)d1, (int32_t)d2);
+        else if (st == 0x80u || st == 0x90u)
+            lossy_note_off(&eng, (int32_t)d1);
+        else if (st == 0xB0u && (d1 == 120u || d1 == 123u))
+            lossy_all_off(&eng);
+    }
+    for (at = 0; at + LOSSY_STEP <= n; at += LOSSY_STEP) {
+        int handed;
+        play_step();
+        lossy_control(&eng);
+        handed = two_cores && plat_cpu2_run(cpu1_job, 0);
+        PLAT_FAR(lossy_voices)(&eng, 0, LOSSY_SPLIT, a);
+        if (!handed || plat_cpu2_wait() != 0)
+            cpu1_job(0);
+        lossy_finish(&eng, a, mix_b, l, r);
+        for (i = 0; i < LOSSY_STEP; i++) {
+            now += (gain - now) * 0.004f;
+            lr[2u * (at + i)] = (int32_t)(l[i] * now);
+            lr[2u * (at + i) + 1u] = (int32_t)(r[i] * now);
+        }
+    }
+}
+/* A block took over 90 % of its time. A voice goes; if it goes on and on, everything does, so the keys, the screen and the
+ * watchdog get their turn. In the interrupt: an overloaded main loop never runs. (Pleroma's way) */
+static volatile uint32_t late;           /* how often, for the LOAD page */
+void app_overload(void)
+{
+    static uint32_t at, n;
+    n = eng.clock - at <= 16u ? n + 1u : 1u;
+    at = eng.clock;
+    late++;
+    if (n >= 8u)
+        playing = 0, lossy_all_off(&eng), eng.shed = 1, n = 0;
+    else if (n & 1u)
+        eng.shed = 1;
+}
+void app_panic(void) { playing = 0; lossy_all_off(&eng); }
+
+/* ----------------------------------------------------------------- sounds --- */
+static void copy_name(char *to, const char *from)
+{
+    uint32_t i;
+    for (i = 0; i < 15u && from[i]; i++)
+        to[i] = from[i];
+    for (; i < 16u; i++)
+        to[i] = 0;
+}
+static void set_board(const lossy_board_t *b)
+{
+    board = *b;
+    lossy_set_board(&eng, b);
+}
+static void param(uint32_t id, int32_t v)
+{
+    lossy_set_param(&eng, id, v);
+    if (id == LP_BOARD && eng.p[id] < (int16_t)LOSSY_BOARDS)
+        board = LOSSY_BOARD[eng.p[id]];
+}
+static int user_ok(uint32_t u) { return user[u].magic == MAGIC && user[u].n <= 64u; }
+static const char *slot_name(uint32_t s) { return s < NSOUNDS ? SOUNDS[s].name : user_ok(s - NSOUNDS) ? user[s - NSOUNDS].name : "EMPTY"; }
+static void slot_tag(uint32_t s, char *t)            /* F01, U01 */
+{
+    const uint32_t k = s < NSOUNDS ? s + 1u : s - NSOUNDS + 1u;
+    t[0] = s < NSOUNDS ? 'F' : 'U', t[1] = (char)('0' + k / 10u), t[2] = (char)('0' + k % 10u), t[3] = 0;
+}
+static void old_waves(void)              /* sounds kept by the first build: saw, triangle, pulse */
+{
+    static const int16_t AT[3] = {LW_SAW, LW_TRI, LW_PULSE};
+    uint32_t u;
+    for (u = 0; u < NUSER; u++)
+        if (user[u].magic == MAGIC && !user[u].waves) {
+            user[u].p[LP_WAVE1] = AT[clamp(user[u].p[LP_WAVE1], 0, 2)];
+            user[u].p[LP_WAVE2] = AT[clamp(user[u].p[LP_WAVE2], 0, 2)];
+            user[u].waves = 1;
+        }
+}
+static void load(uint32_t s)
+{
+    uint32_t i;
+    set.slot = (uint8_t)s;
+    if (s >= NSOUNDS && !user_ok(s - NSOUNDS)) {
+        copy_name(name, "EMPTY");
+        return;                          /* (what plays stays: a place to save it) */
+    }
+    for (i = 0; i < LP_N; i++)
+        param(i, LOSSY_PARAM[i].def);
+    if (s < NSOUNDS) {
+        const int16_t *q = SOUNDS[s].set;
+        for (i = 0; q[i] != END && i < 58u; i += 2u)
+            param((uint32_t)q[i], q[i + 1u]);
+    } else {
+        const patch_t *u = &user[s - NSOUNDS];
+        for (i = 0; i < LP_N && i < u->n; i++)
+            param(i, u->p[i]);
+        if (eng.p[LP_BOARD] == LBD_CUSTOM)
+            set_board(&u->board);
+    }
+    copy_name(name, slot_name(s));
+}
+static int save_to(uint32_t u, const char *nm)
+{
+    patch_t *t = &user[u];
+    uint32_t i;
+    copy_name(t->name, nm);
+    t->magic = MAGIC, t->n = LP_N, t->waves = 1;
+    for (i = 0; i < 64u; i++)
+        t->p[i] = i < LP_N ? eng.p[i] : 0;
+    t->board = board;
+    set.slot = (uint8_t)(NSOUNDS + u);
+    copy_name(name, nm);
+    return plat_store_save(OBJ_USER, user, sizeof user) == 0 && plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0;
+}
+
+void app_init(void)
+{
+    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || set.magic != MAGIC || set.slot >= NSLOTS
+        || set.octave < -2 || set.octave > 2 || set.how > 2u) {
+        const int id = plat_dev_id();
+        memset(&set, 0, sizeof set);
+        set.magic = MAGIC;
+        set.seed = id < 0 ? 0xF311u : 65536u + (uint32_t)id;    /* this FM-1's own parts */
+        set.slot = 1;
+        set.nsounds = (uint8_t)NSOUNDS;
+    }
+    if (!set.nsounds)
+        set.nsounds = 12;
+    if (set.nsounds != NSOUNDS) {        /* more built-in sounds than when this was kept */
+        if (set.slot >= set.nsounds)
+            set.slot = (uint8_t)(set.slot + NSOUNDS - set.nsounds);
+        set.nsounds = (uint8_t)NSOUNDS;
+    }
+    if (plat_store_load(OBJ_USER, user, sizeof user) != (int)sizeof user)
+        memset(user, 0, sizeof user);
+    old_waves();
+    old_seed = set.seed;
+    lossy_init(&eng, &fxmem, SR, set.seed);
+    load(set.slot);
+    chord[0] = 45, chord[1] = 57, chord[2] = 60, chord[3] = 64, chord[4] = 67, chord[5] = 72;
+    chord_n = 6;
+    two_cores = plat_cpu2_set(1) == 0;
+}
+
+/* --------------------------------------------------------------------- UI --- */
+enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, NPAGES };
+#define NIL 0xFFu
+static const struct { const char *name; uint8_t btn, id[4]; const char *what; } PAGE[NPAGES] = {
+    [PG_HOME] = {"AE FM1", B_HOME, {LP_CONDITION, LP_RAIL, LP_BIAS, LP_PROXIMITY}, "How worn, how starved, how bruised, how crowded."},
+    [PG_OSC1] = {"OSCILLATORS", B_EDIT, {LP_WAVE1, LP_WAVE2, LP_MIX, LP_DETUNE}, "EDIT again for more."},
+    [PG_OSC2] = {"OSCILLATORS", B_EDIT, {LP_SEMI, LP_PW, LP_SUB, LP_NOISE}, "EDIT again for more."},
+    [PG_OSC3] = {"OSCILLATORS", B_EDIT, {LP_OSC_LEVEL, LP_WAVE_LEVELS, LP_SYNC, LP_START}, "EDIT again: the first page."},
+    [PG_FILTER] = {"FILTER", B_ENV, {LP_CUTOFF, LP_RES, LP_ENV_AMT, LP_DRIVE}, "ENV again for more."},
+    [PG_FILTER2] = {"FILTER", B_ENV, {LP_KEYTRACK, LP_SLOPE, LP_RES_COMP, LP_BIAS}, "ENV again: its envelope."},
+    [PG_FENV] = {"FILTER ENVELOPE", B_ENV, {LP_FLT_A, LP_FLT_D, LP_FLT_S, LP_FLT_R}, "ENV again: the amp's."},
+    [PG_AENV] = {"AMP ENVELOPE", B_ENV, {LP_AMP_A, LP_AMP_D, LP_AMP_S, LP_AMP_R}, "ENV again: the filter."},
+    [PG_LFO] = {"LFO", B_LFO, {LP_LFO_RATE, LP_LFO_DEPTH, LP_LFO_DEST, NIL}, "A slow wave that moves something else."},
+    [PG_VOICE] = {"VOICES", B_SEQ, {LP_PLAY, LP_VOICE_ORDER, LP_GLIDE, LP_LEVEL}, "Which voice a note takes decides its neighbors. SEQ again for more."},
+    [PG_VOICE2] = {"VOICES", B_SEQ, {LP_START, LP_VEL, NIL, NIL}, "How each note begins. SEQ again: back."},
+    [PG_FX1] = {"CHORUS AND DELAY", B_FX, {LP_CHORUS, LP_DLY_TIME, LP_DLY_FB, LP_DLY_MIX}, "FX again: the reverb."},
+    [PG_FX2] = {"REVERB", B_FX, {LP_REV_SIZE, LP_REV_MIX, NIL, NIL}, "FX again: chorus and delay."},
+    [PG_BOARD] = {"THE BOARD", B_GLO, {LP_BOARD, LP_PROXIMITY, LP_VOICE_ORDER, LP_CHIP_HEAT}, "Where the parts sit. GLO again: the supply."},
+    [PG_SUPPLY] = {"SUPPLY AND DRIFT", B_GLO, {LP_RAIL_MODE, LP_HUM, LP_DRIFT_MODE, LP_RAIL}, "GLO again: the load."},
+    [PG_LOAD] = {"LOAD", B_GLO, {NIL, NIL, NIL, NIL}, "Pick STRESS TEST, then PLAY: here it holds six notes. REC restarts the peak."},
+};
+/* a button's pages: which this is, of how many */
+static uint32_t page_of(uint32_t pg, uint32_t *of)
+{
+    uint32_t i, at = 0;
+    for (i = 0, *of = 0; i < NPAGES; i++)
+        if (PAGE[i].btn == PAGE[pg].btn)
+            at += i <= pg, ++*of;
+    return at;
+}
+static int slow_filter(void)             /* a quick amp attack, hidden by the filter's own slow one */
+{
+    return eng.p[LP_AMP_A] < 16 && eng.p[LP_FLT_A] > 24 && eng.p[LP_ENV_AMT] > 6 && eng.p[LP_CUTOFF] < 100;
+}
+static const char *const HOW[3] = {"NOTE BY NOTE", "CHORDS", "HELD"};
+#define BIG_MS 1500u
+#define HOLD_MS 350u
+static struct {
+    uint8_t page, redraw, saving, to, touched, glo_used, zoom;
+    uint32_t peak, late0;                /* the LOAD page's */
+    uint32_t big_until, glo_at, keys, btn, msg_until, drawn;
+    char msg[2][28], tag[4];
+    int8_t held[NKEYS];
+} ui;
+
+static void cat(char *d, const char *s)
+{
+    while (*d)
+        d++;
+    while ((*d++ = *s++))
+        ;
+}
+static uint32_t length(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }   /* (the FM-1's C library has neither) */
+static int is_empty(void) { return name[0] == 'E' && name[1] == 'M' && name[2] == 'P' && name[3] == 'T' && name[4] == 'Y' && !name[5]; }
+static void num(int32_t v, char *t)
+{
+    char b[12];
+    uint32_t u = (uint32_t)(v < 0 ? -v : v), n = 0;
+    if (v < 0)
+        *t++ = '-';
+    do
+        b[n++] = (char)('0' + u % 10u);
+    while (u /= 10u);
+    while (n)
+        *t++ = b[--n];
+    *t = 0;
+}
+static void value_text(uint32_t id, int32_t v, char *t)       /* 24 bytes */
+{
+    const char *c = LOSSY_PARAM[id].choices;
+    uint32_t n = 0;
+    if (id == LP_WAVE1 || id == LP_WAVE2) {      /* a named wave, or how far between two */
+        static const char *const W[4] = {"SINE", "TRI", "SAW", "PULSE"};
+        static const int16_t AT[4] = {LW_SINE, LW_TRI, LW_SAW, LW_PULSE};
+        for (n = 0; n < 3u && v >= AT[n + 1u]; n++)
+            ;
+        t[0] = 0, cat(t, W[n]);
+        if (v > AT[n]) {
+            cat(t, "-"), cat(t, W[n + 1u]), cat(t, " ");
+            n = (uint32_t)((v - AT[n]) * 100 / (AT[n + 1u] - AT[n]));
+            num((int32_t)n, t + length(t)), cat(t, "%");
+        }
+        return;
+    }
+    if (!c) {
+        num(v, t);
+        return;
+    }
+    for (; v > 0 && *c; c++)
+        v -= *c == '|';
+    while (*c && *c != '|' && n < 23u)
+        t[n++] = *c++;
+    t[n] = 0;
+}
+void app_say(const char *a, const char *b)
+{
+    char t[60] = "";
+    ui.msg[0][0] = ui.msg[1][0] = 0;
+    for (uint32_t i = 0; i < 27u && a[i]; i++)
+        ui.msg[0][i] = a[i], ui.msg[0][i + 1u] = 0;
+    for (uint32_t i = 0; i < 27u && b[i]; i++)
+        ui.msg[1][i] = b[i], ui.msg[1][i + 1u] = 0;
+    ui.msg_until = plat_ms() + 1600u;
+    ui.redraw = 1;
+    cat(t, ui.msg[0]), cat(t, " "), cat(t, ui.msg[1]);
+    ann_say(t, 0, ANN_NOW);
+}
+static void say_page(void)
+{
+    char t[96] = "", v[24];
+    uint32_t k, of;
+    const uint32_t at = page_of(ui.page, &of);
+    cat(t, PAGE[ui.page].name);
+    if (of > 1u)
+        cat(t, " "), num((int32_t)at, v), cat(t, v), cat(t, " OF "), num((int32_t)of, v), cat(t, v);
+    for (k = 0; k < 4u; k++)
+        if (PAGE[ui.page].id[k] != NIL && length(t) < 60u) {
+            value_text(PAGE[ui.page].id[k], eng.p[PAGE[ui.page].id[k]], v);
+            cat(t, ". "), cat(t, LOSSY_PARAM[PAGE[ui.page].id[k]].label), cat(t, " "), cat(t, v);
+        }
+    ann_say(t, 0, ANN_NOW);
+}
+static void go(uint32_t pg) { ui.page = (uint8_t)pg; ui.touched = NIL; ui.big_until = 0; ui.redraw = 1; say_page(); }
+static void turn(uint32_t id, int32_t d)
+{
+    const lossy_param_t *q = &LOSSY_PARAM[id];
+    char t[60] = "", v[24];
+    static uint32_t last;
+    const uint32_t now = plat_ms();
+    int32_t hi = id == LP_BOARD && eng.p[id] != LBD_CUSTOM ? (int32_t)LOSSY_BOARDS - 1 : q->hi;
+    if (!q->choices && q->hi - q->lo > 60)       /* a quick turn goes further */
+        d *= now - last < 40u ? 4 : 2;
+    last = now;
+    if (id == LP_WAVE1 || id == LP_WAVE2) {      /* a turn rests a moment at each named wave on its way */
+        static const int16_t AT[2] = {LW_TRI, LW_SAW};
+        static uint32_t rest;
+        if (now < rest)
+            return;
+        for (uint32_t i = 0; i < 2u; i++)
+            if ((eng.p[id] < AT[i] && eng.p[id] + d >= AT[i]) || (eng.p[id] > AT[i] && eng.p[id] + d <= AT[i]))
+                d = AT[i] - eng.p[id], rest = now + 220u;
+    }
+    param(id, clamp(eng.p[id] + d, q->lo, hi));
+    ui.touched = (uint8_t)id;
+    ui.big_until = now + BIG_MS;
+    ui.redraw = 1;
+    value_text(id, eng.p[id], v);
+    cat(t, q->label), cat(t, " "), cat(t, v);
+    ann_later(t, 0, 120u, now);
+}
+static void pick_slot(int32_t d)
+{
+    const uint32_t s = (uint32_t)clamp(set.slot + d, 0, (int32_t)NSLOTS - 1);
+    char t[4];
+    load(s);
+    slot_tag(s, t);
+    app_say(t, name);
+}
+static void reroll(uint32_t seed)
+{
+    old_seed = set.seed;
+    set.seed = seed;
+    lossy_reseed(&eng, seed);
+}
+
+static void press(uint32_t b, int sh)
+{
+    uint32_t i, first = NPAGES;
+    char t[8];
+    switch (b) {
+    case B_SEL: return;
+    case B_OCTDN: case B_OCTUP:
+        set.octave = (int8_t)clamp(set.octave + (b == B_OCTUP ? 1 : -1), -2, 2);
+        num(set.octave, t);
+        app_say("OCTAVE", t);
+        return;
+    case B_PLAY:
+        if (sh) {
+            playing = 0;
+            set.how = (uint8_t)((set.how + 1u) % 3u);
+            app_say("PLAY", HOW[set.how]);
+        } else {
+            if (!playing)
+                testing = ui.page == PG_LOAD;
+            playing = !playing;
+            app_say(playing ? "PLAYING" : "STOPPED", !playing ? "" : testing ? "SIX NOTES HELD" : HOW[set.how]);
+        }
+        return;
+    case B_REC:
+        if (ui.page == PG_LOAD && !sh) {
+            ui.peak = 0, ui.late0 = late, ui.redraw = 1;
+            return;
+        }
+        if (sh) {
+            reroll(set.seed * 1664525u + 1013904223u + plat_ms());
+            app_say("REROLLED", "NEW PARTS");
+        } else {
+            lossy_tune(&eng);
+            app_say("TUNED", "DRIFTING AGAIN SOON");
+        }
+        return;
+    case B_SAVE:
+        if (sh) {                        /* the parts before the last REROLL */
+            reroll(old_seed);
+            app_say("PARTS", "AS BEFORE");
+        } else if (!ui.saving) {
+            ui.saving = 1;
+            ui.to = set.slot >= NSOUNDS ? (uint8_t)(set.slot - NSOUNDS) : 0u;
+            for (i = 0; set.slot < NSOUNDS && i < NUSER; i++)
+                if (!user_ok(i)) {
+                    ui.to = (uint8_t)i;
+                    break;
+                }
+            ui.redraw = 1;
+            ann_say("SAVE. SELECT A PLACE, THEN SAVE AGAIN", 0, ANN_NOW);
+        } else {
+            ui.saving = 0;
+            app_say(save_to(ui.to, is_empty() ? "MY SOUND" : name) ? "SAVED" : "NOT SAVED", name);
+        }
+        return;
+    case B_ARP:
+        param(LP_PLAY, (eng.p[LP_PLAY] + 1) % 3);
+        lossy_all_off(&eng);
+        ui.touched = LP_PLAY, ui.big_until = plat_ms() + BIG_MS, ui.redraw = 1;
+        return;
+    default:
+        if (ui.saving) {
+            ui.saving = 0;
+            app_say("NOT SAVED", "");
+        }
+        for (i = 0; i < NPAGES; i++) {   /* its next page */
+            if (PAGE[i].btn != b)
+                continue;
+            if (first == NPAGES)
+                first = i;
+            if (PAGE[ui.page].btn == b && i > ui.page) {
+                go(i);
+                return;
+            }
+        }
+        if (first < NPAGES)
+            go(first);
+    }
+}
+
+static void input(void)
+{
+    const uint32_t keys = plat_keys(), btn = plat_buttons(), now = plat_ms();
+    const int sh = btn >> B_SEL & 1u;
+    uint32_t k, n = 0;
+    int32_t d;
+    for (k = 0; k < NKEYS; k++) {
+        const uint32_t bit = 1u << k;
+        if ((keys & bit) && !(ui.keys & bit)) {
+            ui.held[k] = (int8_t)clamp(53 + (int32_t)k + 12 * set.octave, 0, 127);
+            lossy_post_note(&eng, ui.held[k], 100);
+            plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)ui.held[k] << 16 | 100u << 24, TO_USB);
+        } else if (!(keys & bit) && (ui.keys & bit)) {
+            lossy_post_note(&eng, ui.held[k], 0);
+            plat_midi_send(0x08u | 0x80u << 8 | (uint32_t)ui.held[k] << 16, TO_USB);
+        }
+    }
+    if (keys & ~ui.keys) {               /* PLAY's chord: the keys held now */
+        for (k = 0; k < NKEYS && n < 6u; k++)
+            if (keys >> k & 1u)
+                chord[n++] = (uint8_t)ui.held[k];
+        chord_n = (uint8_t)n;
+    }
+    ui.keys = keys;
+    for (k = 0; k < NB; k++) {
+        const uint32_t bit = 1u << k;
+        if (k == B_GLO)
+            continue;
+        if ((btn & bit) && !(ui.btn & bit))
+            press(k, sh);
+    }
+    if ((btn & ~ui.btn) >> B_GLO & 1u)   /* GLO: a tap its page, held large print */
+        ui.glo_at = now, ui.glo_used = 0;
+    if ((btn >> B_GLO & 1u) && !ui.zoom && now - ui.glo_at >= HOLD_MS)
+        ui.zoom = 1, ui.redraw = 1;
+    if ((ui.btn & ~btn) >> B_GLO & 1u) {
+        if (!ui.zoom && !ui.glo_used)
+            press(B_GLO, sh);
+        ui.zoom = 0, ui.redraw = 1;
+    }
+    ui.btn = btn;
+    for (k = 0; k < 4u; k++)
+        if ((d = plat_enc(EN_K1 + (int)k)) && PAGE[ui.page].id[k] != NIL)
+            turn(PAGE[ui.page].id[k], d), ui.glo_used = 1;
+    if ((d = plat_enc(EN_SELECT))) {
+        if (ui.saving)
+            ui.to = (uint8_t)clamp(ui.to + d, 0, (int32_t)NUSER - 1), ui.redraw = 1, ann_say(slot_name(NSOUNDS + ui.to), 0, ANN_NOW);
+        else
+            pick_slot(d);
+    }
+    if ((d = plat_enc(EN_PRESET)))
+        turn(LP_BOARD, d);
+    if ((d = plat_enc(EN_ALGO)))
+        turn(LP_VOICE_ORDER, d);
+    {
+        uint32_t lit = 1u << PAGE[ui.page].btn, on = 0, i;
+        lit |= ui.saving ? 1u << B_SAVE : 0u;
+        lit |= set.octave ? 1u << (set.octave > 0 ? B_OCTUP : B_OCTDN) : 0u;     /* the keys are not at middle C: which way */
+        for (i = 0; i < LOSSY_VOICES; i++)       /* the keys of what sounds */
+            if (eng.v[i].gate && eng.v[i].note >= 0) {
+                const int32_t q = eng.v[i].note - 53 - 12 * set.octave;
+                on |= q >= 0 && q < NKEYS ? 1u << q : 0u;
+            }
+        plat_glow(1);
+        plat_leds(lit | btn | (playing ? 1u << B_PLAY : 0u), on | keys);
+    }
+}
+void app_input_only(void) { input(); }
+
+#include "screen.inc"
+#include "remote.inc"
+
+#ifdef PLAT_HOST
+int app_expect(const char *what, int *got)
+{
+    uint32_t i;
+    if (!strcmp(what, "page")) *got = ui.page;
+    else if (!strcmp(what, "slot")) *got = set.slot;
+    else if (!strcmp(what, "voices")) *got = (int)lossy_active(&eng);
+    else if (!strcmp(what, "playing")) *got = playing;
+    else if (!strcmp(what, "octave")) *got = set.octave;
+    else if (!strcmp(what, "seed")) *got = (int)(set.seed & 0xFFFFFFu);
+    else if (!strcmp(what, "zoom")) *got = ui.zoom;
+    else if (!strcmp(what, "tuned")) *got = eng.tuned > 0.9f;
+    else if (!strcmp(what, "custom_x")) *got = board.at[0][0];
+    else {
+        for (i = 0; i < LP_N; i++)       /* any parameter, by its key */
+            if (!strcmp(what, LOSSY_PARAM[i].key)) {
+                *got = eng.p[i];
+                return 1;
+            }
+        return 0;
+    }
+    return 1;
+}
+#endif

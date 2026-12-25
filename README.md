@@ -1,0 +1,41 @@
+# Æ FM1
+
+An analog-behaving synth for the M-VAVE FM-1, with a circuit board you can crowd. Inspired by Mark Barton's
+[Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
+Version 0.4-dev, in development. Version 0.3-dev has run on one FM-1.
+
+The name is written AE FM1 in code, file names and USB.
+
+**Try it:** open `site/AE FM1 Emulator.html` in a browser. It is one file and needs no server.
+
+| Path | What |
+| --- | --- |
+| `AE_FM1_Build_Doc.md` | The design, and why |
+| `app/dsp/` | The engine, the board and the effects: portable C99 |
+| `app/app.c`, `screen.inc`, `remote.inc`, `sounds.inc` | The firmware's app on fm1-base |
+| `web/` | The emulator page's source |
+| `tests/` | Engine tests, a host simulator script, a browser test |
+| `site/` | The built emulator |
+| `tools/make_glyphs.py` | Makes `app/ae_glyph.h`, the letter Æ for the screen |
+| `tools/make_installer.py` | Makes the installer page, with the firmware inside, from a package you have built |
+
+    tools/get_base.sh                                        # fm1-base, pinned, into base/ (once)
+    tests/engine/run.sh                                      # the engine's tests
+    python3 base/tools/build.py app --host                   # the simulator; then app/build/host/ae-fm1_host app/tests/basic.txt OUT
+    PATH="$PWD/tools/wasi:$PATH" python3 base/tools/build.py app --web && python3 tools/make_emulator.py
+
+    FM1B_OPEN_TC=PATH_TO_LLVM/bin python3 base/tools/build.py app   # the FM-1 package, with pi32v2-llvm
+    tools/make_installer.py                                  # then site/AE FM1 Installer.html
+    node tests/emulator.mjs; node tests/installer.mjs        # both pages in Chrome (Playwright)
+
+Before installing, copy the whole FM-1 with [M-Flasher](https://github.com/jvitkauskas/m-flasher): Æ FM1 saves its sounds
+where other firmwares save theirs, and has no backup of its own yet.
+
+**Pages:** press a button again for its next page. Dots and a count such as 2/3 show which one you are on.
+
+**Load page:** press GLO three times. It shows the load now, its peak, whether both cores run, late blocks and audio gaps.
+Pick the last factory sound, STRESS TEST, then press PLAY: on this page it holds six notes.
+
+Built on [fm1-base](https://github.com/charlesvestal/fm1-base) and felucca-bsp. The engine keeps its working title as a prefix: `lossy_`.
+
+Licence: MPL-2.0.

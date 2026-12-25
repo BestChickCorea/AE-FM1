@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Æ FM1 emulator</title>
+<meta name="claude:search" content="A playable software synthesizer: an M-VAVE FM-1 drawn in the browser running the Æ FM1 (AE FM1) firmware, with keys, knobs and a screen. Below it are waves that morph, envelopes, and a virtual circuit board whose parts can be dragged so that voices heat and disturb each other. Has a blind listening test. Also called a synth emulator, virtual analog synth or web synth.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The firmware's own app (app/) on fm1-base's host platform, compiled to WebAssembly. This page is the hardware around it and
+     an editor for the board, which speaks the firmware's own protocol (app/remote.inc). The FM-1's drawing, keys and audio worklet
+     are from Pleroma's emulator page (MPL-2.0, same author). Made by tools/make_emulator.py. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* a blue circuit board with white print and copper parts, on plain white; at night on deep navy */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1130);--ink:light-dark(#101a45,#f3f5ff);--soft:light-dark(#4d5680,#b4bde6);--line:light-dark(#c9cfe8,#2c3768);--blue:light-dark(#1d3fae,#1c3a9e);--copper:light-dark(#b4510f,#ff9d4d);--fill:light-dark(#eceffb,#141d47)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:16px}
+h1,h2,h3{font-family:"Barlow Semi Condensed",system-ui,sans-serif;font-weight:700;line-height:1.08;margin:0}
+h1{font-size:34px}h2{font-size:28px}h3{font-size:18px}p{margin:6px 0;max-width:68ch}.soft{color:var(--soft)}
+button,select{font:600 15px/1.2 "Barlow Semi Condensed",system-ui,sans-serif;min-height:44px;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--fill);color:var(--ink);cursor:pointer}
+select{font-size:16px;max-width:100%}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],button.go{background:var(--copper);border-color:var(--copper);color:light-dark(#fff,#0a1130)}
+[hidden]{display:none!important}a{color:var(--copper)}
+:focus-visible{outline:3px solid var(--copper);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+#stage{position:relative;width:100%;max-width:1000px;margin:12px auto 0}
+#dev{position:relative;width:1000px;height:610px;transform-origin:0 0;border-radius:30px;user-select:none;-webkit-user-select:none;touch-action:none;background:#dcdad3;box-shadow:0 1px 0 #ffffff90 inset,0 14px 30px #0003;--print:#26272b;font-family:"Barlow Semi Condensed",system-ui,sans-serif}
+.brand{position:absolute;left:440px;top:302px;width:120px;text-align:center;color:var(--print);font-weight:700;font-size:15px}
+.model{position:absolute;right:40px;top:14px;color:#8a3c08;font-weight:700;font-size:13px}
+.bezel{position:absolute;left:380px;top:40px;width:240px;height:240px;border-radius:4px;background:#000;box-shadow:0 0 0 12px #16181b}
+#screen{width:240px;height:240px;display:block}
+.off{position:absolute;inset:0;display:grid;place-items:center;background:#181411;color:#d6c5ae;font-size:15px;text-align:center;border:0;width:100%;border-radius:2px}
+.off strong{display:block;color:#ff9d4d;font-size:24px;margin-bottom:4px}
+.knob{position:absolute;width:60px;height:60px;border-radius:50%;cursor:ns-resize;touch-action:none;background:radial-gradient(circle at 35% 30%,#3a3d42,#16181b 62%,#0c0d0f);box-shadow:0 4px 7px #0006}
+.knob i{position:absolute;left:50%;top:5px;width:3px;height:14px;margin-left:-1.5px;border-radius:2px;background:#e9e9e9;transform-origin:1.5px 25px}
+.knob.pot i{background:#ff5a3c}.knob.small{width:50px;height:50px}.knob.small i{top:4px;height:11px;transform-origin:1.5px 21px}
+.lbl{position:absolute;color:var(--print);font-weight:700;font-size:13px;line-height:1;text-align:center;width:100px;margin-left:-50px;pointer-events:none}
+.btn{position:absolute;width:54px;height:34px;min-height:0;border-radius:7px;touch-action:none;border:0;padding:0;background:#3a3e45;box-shadow:0 2px 0 #121316,0 3px 6px #0005}
+.btn.down{transform:translateY(2px);background:#2a2d32;box-shadow:none}
+.btn b{position:absolute;left:0;right:0;top:11px;text-align:center;color:#e7e9ec;font-weight:700;font-size:13px;line-height:1}
+.btn.lit b{color:#ffb070;text-shadow:0 0 6px #ff7a1a}.btn.dim b{color:#c9bfb4}.btn.oct{width:62px;height:30px}.btn.long b{font-size:10px;letter-spacing:-.02em}.btn.oct b{top:9px}
+.well{position:absolute;left:26px;top:360px;width:948px;height:230px;border-radius:22px;background:#2c2f35}
+.key{position:absolute;border-radius:15px;cursor:pointer;touch-action:none;background:#4b4f57;box-shadow:0 3px 0 #1d1f23}
+.key.w{width:50px;height:108px}.key.b{width:44px;height:70px;background:#3d4047}.key.down{background:#646974;transform:translateY(2px);box-shadow:none}
+.key i{position:absolute;left:50%;top:50%;width:26px;height:4px;margin:-2px 0 0 -13px;border-radius:2px;background:#2b2e33}
+.key.lit i{background:#ffb070;box-shadow:0 0 9px 2px #ff7a1aaa}.key.dim i{background:#7a5236}
+.key .cap{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:13px;line-height:1;color:#b4bac3;pointer-events:none}
+.note{position:absolute;color:#b4bac3;font-weight:700;font-size:13px;line-height:1}
+#veil{position:absolute;inset:0;display:grid;place-items:center;background:#181411;color:#ff9d4d;font:700 24px "Barlow Semi Condensed",system-ui,sans-serif}
+#pads{display:none;position:relative;height:150px;margin-top:10px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pads b{position:absolute;border-radius:6px;font:600 14px/1 "Barlow Semi Condensed",system-ui,sans-serif;display:flex;align-items:end;justify-content:center;padding-bottom:10px;top:0}
+#pads .w{height:150px;width:calc(12.5% - 4px);background:light-dark(#dfe4fa,#dfe4fa);color:#101a45}#pads .k{height:88px;width:9%;background:#101a45;color:#fff;box-shadow:0 0 0 2px var(--bg);z-index:1}#pads .on{background:var(--copper)}
+@media(max-width:760px){#pads{display:block}}
+#msg:empty{display:none}#msg.bad{color:light-dark(#a51c1c,#ff9a8a)}
+.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+<div class="top"><div><h1 aria-label="AE FM1">Æ FM1</h1><p class="soft">The real firmware, in your browser. Turn it on, play the keys, shape the sound, then crowd the board.</p></div>
+<div class="row"><button id="midiBtn">Connect MIDI</button><button id="speakBtn" aria-pressed="false">Speak the screen</button><button id="resetBtn">Erase my sounds</button></div></div>
+<div id="stage"><div id="dev" role="application" aria-label="AE FM1 on the FM-1"></div></div>
+<div id="pads" aria-label="Touch keys, C4 to C5"></div>
+<p id="msg" role="status"></p><p class="sr" id="saidText" aria-live="polite"></p>
+
+<style>
+#play{margin:18px 0 0}#play .row{gap:8px}
+.mac{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 20px;margin:14px 0 26px}
+label.s{display:block}label.s span{display:flex;justify-content:space-between;gap:8px;font:600 16px "Barlow Semi Condensed",system-ui,sans-serif}
+label.s small{display:block;color:var(--soft);font-size:14px;line-height:1.35}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--copper);touch-action:pan-y}
+@media(max-width:760px){.mac{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section id="play" aria-label="Sound and macros">
+<div class="row"><button class="go" id="run" aria-pressed="false">Play by itself</button><select id="how" aria-label="How it plays"><option value="0">Note by note</option><option value="1">Chords</option><option value="2">Held</option></select><select id="sound" aria-label="Sound"></select><button id="tune">Tune</button><button id="reroll">New parts</button><button id="unroll">Parts before</button></div>
+<div class="mac" id="mac"></div>
+</section>
+
+<style>
+.shape{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 20px;margin-bottom:28px}.shape h3{grid-column:1/-1;margin-top:12px}.shape small{display:none}
+.shape .w{grid-column:span 2}.shape .w small{display:block}#hide{grid-column:1/-1;margin:0;color:var(--copper);font-weight:600}
+@media(max-width:760px){.shape{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section aria-labelledby="sh1"><h2 id="sh1">The sound</h2><div class="shape" id="shape"></div></section>
+
+<style>
+.bd{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:24px;align-items:start}
+#pcb{display:block;width:100%;background:var(--blue);border-radius:10px;touch-action:none;cursor:grab}
+#pcb.drag{cursor:grabbing}#pcb text{font:700 6px "Barlow Semi Condensed",system-ui,sans-serif;pointer-events:none;user-select:none;-webkit-user-select:none}
+.side>*+*{margin-top:18px}#facts{min-height:4.5em}
+#blind{border-top:2px solid var(--copper);padding-top:12px}
+#score{font:700 22px "Barlow Semi Condensed",system-ui,sans-serif}
+@media(max-width:860px){.bd{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section aria-labelledby="bh">
+<h2 id="bh">The board</h2>
+<p>Drag a part. Close parts warm each other, leak into each other and pull each other into step. PROXIMITY sets how strongly.</p>
+<div class="row" style="margin:10px 0" id="boards"></div>
+<div class="bd"><div>
+<svg id="pcb" viewBox="0 0 250 125" role="group" aria-label="The board: use Tab and the arrow keys to move a part"></svg>
+<div class="row" style="margin-top:10px"><button id="one" aria-pressed="false">Move one part</button><button id="whole" aria-pressed="true">Move whole voice</button><button id="undo" disabled>Undo move</button><button id="cmp" aria-pressed="false">Board off</button></div>
+<p class="soft">Circles are oscillators, triangles filters, squares amplifiers. White lines are signal leaking from one voice into another's filter, dashed lines are oscillators pulling together, and red glow is heat.</p>
+</div>
+<div class="side">
+<div id="facts" aria-live="polite"></div>
+<label class="s"><span>Metal between voices <b id="shv">0</b></span><input type="range" id="sh" min="0" max="100" value="0"><small>Keeps heat, leaks and pull in.</small></label>
+<div class="row"><button id="star" aria-pressed="false">A supply feed for each voice</button></div>
+<label class="s"><span>Chip temperature <b id="cv">0°</b></span><input type="range" id="chip" min="-15" max="15" value="0"><small>Stands in for the FM-1's own sensor. Turns CHIP HEAT on.</small></label>
+<div id="blind"><h3>Can you hear it?</h3><p>One of these has the macro at 0, the other as you set it. Start it playing, switch between them, then say which one has the macro on.</p>
+<div class="row"><select id="what" aria-label="What to test"></select><button id="bs">Start test</button></div>
+<div class="row" id="bq" hidden style="margin-top:8px"><button id="h1" aria-pressed="false">Hear 1</button><button id="h2" aria-pressed="false">Hear 2</button><button id="s1">It's on in 1</button><button id="s2">It's on in 2</button></div>
+<p id="score" role="status"></p></div>
+</div></div>
+</section>
+
+<style>
+#all{margin-top:28px}summary{font:700 20px "Barlow Semi Condensed",system-ui,sans-serif;cursor:pointer;padding:9px 0}
+#rest{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:14px 24px}#rest h3{grid-column:1/-1;margin-top:10px}
+#rest select{width:100%;margin-top:4px}footer{margin-top:30px;color:var(--soft);font-size:14px}kbd{font:inherit;font-weight:600;border:1px solid var(--line);border-radius:4px;padding:0 5px}
+</style>
+<details id="all"><summary>Every other control</summary><div id="rest"></div></details>
+<details><summary>On the panel and the computer keyboard</summary>
+<p>HOME has the four macros. EDIT is oscillators, ENV filter and envelopes, LFO, SEQ voices, FX effects, GLO the board, supply and load. Press a button again for its next page: the dots and 2/3 on the screen say which. An octave light means the keys have moved from middle C, and which way. Hold GLO for large print.</p>
+<p>SELECT chooses the sound and PRESETS the board. PLAY plays your last chord by itself. REC tunes, and SEL with REC fits new parts. SAVE, turn SELECT, then SAVE keeps a sound in this browser.</p>
+<p><kbd>A</kbd> to <kbd>'</kbd> are white keys from F3, with the sharps on the row above. <kbd>Z</kbd> <kbd>X</kbd> octave, <kbd>Space</kbd> play, <kbd>1</kbd> to <kbd>8</kbd> the four knobs, <kbd>Esc</kbd> HOME.</p></details>
+<footer><p><span id="build"></span> Inspired by Mark Barton's <a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Why Modern Digital Synthesis Is More Analog Than Analog</a>. Unofficial: not made or endorsed by M-VAVE. Built on fm1-base by Charles Vestal and felucca-bsp (MPL-2.0).</p></footer>
+</main>
+<script>
+{
+'use strict';
+const WASM_B64="{{WASM_B64}}";
+/*PANEL*/
+
+/* touch-size keys for a phone: C4 to C5, slide between them */
+{const box=$('pads'),W=[0,2,4,5,7,9,11,12],N=['C','','D','','E','F','','G','','A','','B','C'],el3=[],down=new Map();
+for(let i=0;i<13;i++){const w=W.indexOf(i),b=document.createElement('b');b.className=w>=0?'w':'k';b.style.left=w>=0?`calc(${w*12.5}% + 2px)`:`${(W.indexOf(i-1)+1)*12.5-4.5}%`;b.textContent=N[i];box.appendChild(b);el3.push(b);}
+const which=e=>el3.indexOf(document.elementFromPoint(e.clientX,e.clientY)),lift=e=>{const k=down.get(e.pointerId);if(k===undefined)return;down.delete(e.pointerId);if(![...down.values()].includes(k)){setKey(7+k,false);el3[k].classList.remove('on');}},go=(e,k)=>{down.set(e.pointerId,k);setKey(7+k,true);el3[k].classList.add('on');};
+box.addEventListener('pointerdown',e=>{power();const k=which(e);if(k>=0)go(e,k);e.preventDefault();});
+box.addEventListener('pointermove',e=>{if(!down.has(e.pointerId))return;const k=which(e);if(k>=0&&k!==down.get(e.pointerId)){lift(e);go(e,k);}});
+for(const t of['pointerup','pointercancel'])addEventListener(t,lift);}
+
+/* ---- asking the firmware: one message at a time, each waits for its answer ---- */
+let on=false,P=[],V=[],names=[],nF=0,slot=1,B=null,mesh=null,S=null,waiting=null;const line=[];
+const two=v=>[v>>7&127,v&127],num=(b,i)=>b[i]<<7|b[i+1];
+function next(){if(waiting||!line.length||!post)return;waiting=line.shift();post({type:'sx',b:[0xF0,0x7D,0x4C,0x59,...waiting.b,0xF7]});waiting.t=setTimeout(()=>{const w=waiting;waiting=null;w.no&&w.no();next();},1500);}
+const ask=(...b)=>new Promise((ok,no)=>{line.push({b,ok,no:()=>ok(null)});next();});
+function hear(m){if(m[2]!==0x4C||m[3]!==0x59||!waiting)return;const w=waiting;clearTimeout(w.t);waiting=null;w.ok(m[4]===0x7F?null:Array.from(m.slice(5,-1)));next();}
+const strs=b=>String.fromCharCode(...b).split('\0');
+const id=k=>P.findIndex(p=>p.key===k);
+async function setP(i,v){const p=P[i];v=Math.max(p.lo,Math.min(p.hi,v));V[i]=v;const b=await ask(4,...two(i),...two(v+8192));if(b)V[i]=num(b,2)-8192;return V[i];}
+const act=(w,a=0)=>ask(6,w,...two(a));
+async function pull(){const b=await ask(3);if(b)V=P.map((p,i)=>num(b,2*i)-8192);showP();}
+async function pullBoard(){readB(await ask(8));await meshNow();}
+function readB(b){if(!b)return;B={star:b[0],shield:b[1],at:[]};for(let i=0;i<19;i++)B.at.push([num(b,2+4*i),num(b,4+4*i)]);drawB();}
+async function meshNow(){const b=await ask(10);if(!b)return;mesh={near:[],bleed:[],heat:[],pull:[]};for(let v=0;v<6;v++){mesh.near.push([b[6*v],b[6*v+1]]);mesh.bleed.push([b[6*v+2]/127,b[6*v+3]/127]);mesh.heat.push(b.slice(36+6*v,42+6*v).map(x=>x/127));mesh.pull.push(b.slice(72+6*v,78+6*v).map(x=>x/127));}drawB();facts();}
+async function ready(){
+  const h=await ask(1);if(!h){msg('The firmware did not answer. Reload the page.',true);return;}
+  const n=num(h,1);nF=h[3];P=[];
+  for(let i=0;i<n;i++){const b=await ask(2,...two(i));if(!b)return;const[key,label,what,ch]=strs(b.slice(8));P.push({lo:num(b,2)-8192,hi:num(b,4)-8192,def:num(b,6)-8192,key,label,what,ch:ch?ch.split('|'):null});}
+  build();await namesNow();await pull();await pullBoard();on=true;poll();
+}
+async function namesNow(){const b=await ask(7);if(!b)return;names=strs(b).slice(0,-1);$('sound').innerHTML=names.map((s,i)=>i>=nF&&s==='EMPTY'?'':`<option value="${i}"></option>`).join('');for(const o of $('sound').options)o.textContent=(+o.value<nF?'':'Mine: ')+names[o.value];$('sound').value=slot;}
+let ticks=0,lastV='';
+async function poll(){
+  const b=await ask(5);
+  if(b){S={slot:b[0],play:b[1],how:b[2],v:[]};for(let v=0;v<6;v++)S.v.push({on:b[10+4*v],lv:b[11+4*v]/127,heat:b[12+4*v]/127,c:b[13+4*v]-64});
+    $('run').setAttribute('aria-pressed',!!S.play);$('run').textContent=S.play?'Stop':'Play by itself';$('how').value=S.how;
+    if(S.slot!==slot){slot=S.slot;await namesNow();$('sound').value=slot;hist.length=0;$('undo').disabled=true;await pullBoard();}
+    glow();}
+  if(++ticks%4===0&&!busy){const was=V[id('board.layout')];await pull();if(V[id('board.layout')]!==was)await pullBoard();}
+  setTimeout(poll,110);
+}
+/* ---- controls, from the firmware's own words ---- */
+let busy=0;const MAC=['macro.condition','macro.rail','macro.bias','macro.proximity'],SHAPE={Waves:['osc.wave1','osc.wave2'],'':['osc.mix','osc.detune','osc.pulse_width','osc.start'],Filter:['filter.cutoff','filter.resonance','filter.env_amount','filter.drive'],'Filter envelope':['filter_env.attack','filter_env.decay','filter_env.sustain','filter_env.release'],'Amp envelope':['amp_env.attack','amp_env.decay','amp_env.sustain','amp_env.release']},SKIP=[...MAC,'board.layout',...Object.values(SHAPE).flat()];
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function ctl(i){const p=P[i];return p.ch?`<label class="s"><span>${esc(p.label)}</span><select data-p="${i}">${p.ch.map((c,k)=>`<option value="${k+p.lo}">${esc(c)}</option>`).join('')}</select><small>${esc(p.what)}</small></label>`:`<label class="s"><span>${esc(p.label)} <b data-v="${i}"></b></span><input type="range" data-p="${i}" min="${p.lo}" max="${p.hi}"><small>${esc(p.what)}</small></label>`;}
+const GROUP={osc:'Oscillators',filter:'Filter',filter_env:'Filter envelope',amp_env:'Amp envelope',lfo:'LFO',voice:'Voices',chorus:'Effects',delay:'Effects',reverb:'Effects',patch:'Voices',rail:'Supply and drift',drift:'Supply and drift'};
+function build(){
+  $('mac').innerHTML=MAC.map(k=>ctl(id(k))).join('');
+  $('shape').innerHTML=Object.entries(SHAPE).map(([n,a])=>(n?`<h3>${n}</h3>`:'')+a.map(k=>ctl(id(k)).replace('class="s"',k.startsWith('osc.wave')?'class="s w"':'class="s"')).join('')).join('')+'<p id="hide" role="status" hidden>The filter still opens slowly, so the start sounds soft. Lower the filter envelope\'s ATTACK too.</p>';
+  const g={};P.forEach((p,i)=>{if(!SKIP.includes(p.key))(g[GROUP[p.key.split('.')[0]]||'More']??=[]).push(i);});
+  $('rest').innerHTML=Object.entries(g).map(([n,a])=>`<h3>${n}</h3>`+a.map(ctl).join('')).join('');
+  $('boards').innerHTML=P[id('board.layout')].ch.slice(0,4).map((c,i)=>`<button data-b="${i}" aria-pressed="false">${esc(c[0]+c.slice(1).toLowerCase())}</button>`).join('');
+  $('what').innerHTML=MAC.map(k=>`<option value="${id(k)}">${P[id(k)].label}</option>`).join('');$('what').value=id('macro.proximity');
+}
+/* a wave's name, or how far between two, in the firmware's words */
+const waves=()=>[id('osc.wave1'),id('osc.wave2')],told={};
+async function waveText(){for(const i of waves()){if(told[i]===V[i])continue;told[i]=V[i];const b=await ask(12,...two(i));if(b){const e=document.querySelector(`[data-v="${i}"]`);if(e)e.textContent=strs(b.slice(2))[0];}}}
+function showP(){document.querySelectorAll('[data-p]').forEach(e=>{if(e!==document.activeElement||e.tagName==='SELECT'||!busy)e.value=V[e.dataset.p];});document.querySelectorAll('[data-v]').forEach(e=>{if(!waves().includes(+e.dataset.v))e.textContent=V[e.dataset.v];});waveText();
+  $('hide').hidden=!(V[id('amp_env.attack')]<16&&V[id('filter_env.attack')]>24&&V[id('filter.env_amount')]>6&&V[id('filter.cutoff')]<100);
+  const b=V[id('board.layout')];document.querySelectorAll('[data-b]').forEach(e=>e.setAttribute('aria-pressed',+e.dataset.b===b));drawLines();}
+let late=0,pend={};
+function soon(i,v){pend[i]=v;V[i]=v;showP();if(late)return;late=setTimeout(()=>{late=0;const q=pend;pend={};for(const k in q)setP(+k,q[k]).then(()=>{if(waves().includes(+k)){delete told[k];waveText();}});},30);}
+document.addEventListener('input',e=>{const i=e.target.dataset?.p;if(i===undefined)return;busy=1;clearTimeout(document.bt);document.bt=setTimeout(()=>busy=0,600);endTest();soon(+i,+e.target.value);});
+const need=f=>async(...a)=>{if(!on){msg('Turn the FM-1 on first: press its screen.');return;}await f(...a);};
+$('run').onclick=()=>{power();if(on)act(5);};
+$('how').onchange=need(async()=>{const p=S?.play;await act(6,+$('how').value);if(p)await act(5);});
+$('sound').onchange=need(async()=>{endTest();slot=+$('sound').value;hist.length=0;$('undo').disabled=true;await act(4,slot);await pull();await pullBoard();});
+$('tune').onclick=need(()=>act(2));$('reroll').onclick=need(()=>act(1));$('unroll').onclick=need(()=>act(3));
+$('boards').onclick=need(async e=>{const b=e.target.dataset.b;if(b===undefined)return;keep();await setP(id('board.layout'),+b);showP();await pullBoard();});
+
+/* ---- the board ---- */
+const svg=$('pcb'),NS='http://www.w3.org/2000/svg',COL=['#ff9d4d','#ffd65c','#96de78','#6ed2eb','#b2a8ff','#ff96be'],KIND=['oscillator','filter','amplifier'];
+const el2=(t,a,p=svg)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e;};
+let holes='';for(let x=10;x<250;x+=10)for(let y=8;y<125;y+=10)holes+=`M${x} ${y}h.01`;
+el2('path',{d:holes,stroke:'#fff','stroke-opacity':.16,'stroke-width':1.4,'stroke-linecap':'round'});
+const gHeat=el2('g',{}),gLine=el2('g',{}),gPart=el2('g',{}),heat=[],part=[],wire=[];
+{const d=el2('defs',{}),r=el2('radialGradient',{id:'hot'},d);el2('stop',{offset:0,'stop-color':'#ff3b1f','stop-opacity':.95},r);el2('stop',{offset:1,'stop-color':'#ff3b1f','stop-opacity':0},r);}
+for(let v=0;v<6;v++){heat.push(el2('circle',{r:0,fill:'url(#hot)'},gHeat));wire.push(el2('path',{fill:'none',stroke:COL[v],'stroke-width':1.1,'stroke-opacity':.75},gLine));}
+const gLeak=el2('g',{},gLine);
+for(let i=0;i<19;i++){const g=el2('g',{tabindex:0,role:'button'},gPart),v=i/3|0,k=i%3;
+  g.setAttribute('aria-label',i===18?'Power supply':`Voice ${v+1} ${KIND[k]}`);
+  if(i===18){el2('rect',{x:-8,y:-7,width:16,height:14,rx:1.5,fill:'#101a45',stroke:'#fff','stroke-width':.8},g);el2('text',{y:2,'text-anchor':'middle',fill:'#fff'},g).textContent='PSU';}
+  else if(k===0){el2('circle',{r:5.4,fill:COL[v],stroke:'#101a45','stroke-width':.7},g);el2('text',{y:2.2,'text-anchor':'middle',fill:'#101a45'},g).textContent=v+1;}
+  else if(k===1)el2('path',{d:'M0-5 5 4H-5Z',fill:COL[v],stroke:'#101a45','stroke-width':.7},g);
+  else el2('rect',{x:-4.2,y:-4.2,width:8.4,height:8.4,fill:COL[v],stroke:'#101a45','stroke-width':.7},g);
+  part.push(g);}
+function drawB(){if(!B)return;B.at.forEach(([x,y],i)=>part[i].setAttribute('transform',`translate(${x} ${y})`));
+  for(let v=0;v<6;v++){const[a,b,c]=[0,1,2].map(k=>B.at[3*v+k]);wire[v].setAttribute('d',`M${a}L${b}L${c}`);heat[v].setAttribute('cx',c[0]);heat[v].setAttribute('cy',c[1]);}
+  $('sh').value=B.shield;$('shv').textContent=B.shield;$('star').setAttribute('aria-pressed',!!B.star);drawLines();}
+function drawLines(){if(!mesh||!B)return;const p=(V[id('macro.proximity')]??0)/127;let s='';
+  for(let v=0;v<6;v++){for(let k=0;k<2;k++){const w=mesh.bleed[v][k];if(w>.03)s+=`<path d="M${B.at[3*mesh.near[v][k]]}L${B.at[3*v+1]}" stroke="#fff" stroke-width="${(.4+2.4*w).toFixed(2)}" stroke-opacity="${(.15+.8*p).toFixed(2)}"/>`;}
+    for(let u=v+1;u<6;u++){const w=(mesh.pull[v][u]+mesh.pull[u][v])/2;if(w>.08)s+=`<path d="M${B.at[3*v]}L${B.at[3*u]}" stroke="#fff" stroke-dasharray="2 2.4" stroke-width="${(.5+2*w).toFixed(2)}" stroke-opacity="${(.12+.6*p).toFixed(2)}"/>`;}}
+  gLeak.innerHTML=s;}
+function glow(){S.v.forEach((v,i)=>{heat[i].setAttribute('r',(6+26*v.heat).toFixed(1));heat[i].setAttribute('opacity',(.15+.85*v.heat).toFixed(2));for(let k=0;k<3;k++)part[3*i+k].setAttribute('opacity',v.on?1:.62);});}
+function facts(){const q=[0,1,2,3,4,5].map(v=>({v,h:mesh.heat[v].reduce((a,x,u)=>a+(u===v?0:x),0),l:mesh.bleed[v][0]+mesh.bleed[v][1]})),h=[...q].sort((a,b)=>b.h-a.h)[0],l=[...q].sort((a,b)=>b.l-a.l)[0],pc=x=>Math.round(100*x)+'%';
+  $('facts').innerHTML=`<h3>Most disturbed</h3><p>Voice ${l.v+1}'s filter hears voice ${mesh.near[l.v][0]+1} most: ${pc(l.l)} of the limit.<br>Voice ${h.v+1} takes the most heat from others: ${pc(h.h)}.</p>`;}
+const hist=[];function keep(){hist.push(JSON.stringify([B,V[id('board.layout')]]));if(hist.length>60)hist.shift();$('undo').disabled=false;}
+let sending=false,again=false;
+async function sendB(){if(sending){again=true;return;}sending=true;do{again=false;await ask(9,B.star,B.shield,...B.at.flatMap(([x,y])=>[...two(Math.round(x)),...two(Math.round(y))]));V[id('board.layout')]=4;await meshNow();}while(again);sending=false;showP();}
+$('undo').onclick=need(async()=>{const h=hist.pop();if(!h)return;$('undo').disabled=!hist.length;const[b,w]=JSON.parse(h);B=b;if(w<4){await setP(id('board.layout'),w);showP();await pullBoard();}else{drawB();await sendB();}});
+let whole=true;const mode=w=>{whole=w;$('whole').setAttribute('aria-pressed',w);$('one').setAttribute('aria-pressed',!w);};$('one').onclick=()=>mode(false);$('whole').onclick=()=>mode(true);
+const lim=(x,a,b)=>Math.max(a,Math.min(b,x));
+function shift(i,dx,dy){const set=i===18||!whole?[i]:[0,1,2].map(k=>3*(i/3|0)+k);
+  for(const j of set){dx=lim(dx,6-B.at[j][0],244-B.at[j][0]);dy=lim(dy,6-B.at[j][1],119-B.at[j][1]);}
+  for(const j of set)B.at[j]=[B.at[j][0]+dx,B.at[j][1]+dy];drawB();sendB();}
+const at=e=>{const r=svg.getBoundingClientRect();return[(e.clientX-r.left)*250/r.width,(e.clientY-r.top)*125/r.height];};
+let grab=null;
+svg.addEventListener('pointerdown',e=>{if(!on||!B){msg('Turn the FM-1 on first: press its screen.');return;}const[x,y]=at(e);let best=16,i=-1;B.at.forEach((p,j)=>{const d=Math.hypot(p[0]-x,p[1]-y);if(d<best)best=d,i=j;});if(i<0)return;keep();grab={i,x,y};svg.setPointerCapture(e.pointerId);svg.classList.add('drag');gPart.appendChild(part[i]);e.preventDefault();});
+svg.addEventListener('pointermove',e=>{if(!grab)return;const[x,y]=at(e);const b=B.at[grab.i].slice();shift(grab.i,x-grab.x,y-grab.y);grab.x+=B.at[grab.i][0]-b[0];grab.y+=B.at[grab.i][1]-b[1];});
+for(const t of['pointerup','pointercancel'])svg.addEventListener(t,()=>{grab=null;svg.classList.remove('drag');});
+part.forEach((g,i)=>g.addEventListener('keydown',e=>{const d={ArrowLeft:[-4,0],ArrowRight:[4,0],ArrowUp:[0,-4],ArrowDown:[0,4]}[e.key];if(!d||!on)return;e.preventDefault();e.stopPropagation();keep();shift(i,...d);}));
+$('sh').oninput=()=>{if(!on)return;if(!$('sh').held){keep();$('sh').held=1;}B.shield=+$('sh').value;$('shv').textContent=B.shield;sendB();};$('sh').onchange=()=>$('sh').held=0;
+$('star').onclick=need(async()=>{keep();B.star=B.star?0:1;drawB();await sendB();});
+$('chip').oninput=async()=>{const v=+$('chip').value;$('cv').textContent=(v>0?'+':'')+v+'°';if(!on)return;if(v)await setP(id('drift.chip_heat'),1);await ask(11,v+64);};
+/* board off: PROXIMITY to 0 and back, to compare */
+let kept=null;const offBoard=async o=>{const i=id('macro.proximity');if(o&&kept===null){kept=V[i];await setP(i,0);}else if(!o&&kept!==null){await setP(i,kept);kept=null;}$('cmp').setAttribute('aria-pressed',kept!==null);showP();};
+$('cmp').onclick=need(async()=>{endTest();await offBoard(kept===null);});
+/* ---- the blind test ---- */
+let T=null;
+async function hearOne(k){T.at=k;$('h1').setAttribute('aria-pressed',k===1);$('h2').setAttribute('aria-pressed',k===2);await ask(4,...two(T.i),...two((k===T.x?T.v:0)+8192));}
+const hide=h=>{for(const e of[$('mac'),$('cmp')])e.inert=h,e.style.opacity=h?.35:1;busy=h?1:0;const v=$('veil');if(h&&!v){const d=document.createElement('div');d.id='veil';d.textContent='Blind test';bezel.appendChild(d);}else if(!h&&v)v.remove();};   /* the FM-1's screen would tell */
+async function round(){T.x=Math.random()<.5?1:2;await hearOne(1);}
+$('bs').onclick=need(async()=>{if(T){await endTest();return;}await offBoard(false);const i=+$('what').value,v=V[i];if(v<8){$('score').textContent=`Turn ${P[i].label} up first, so there is something to hear.`;return;}T={i,v,x:1,n:0,ok:0};hide(true);$('bq').hidden=false;$('bs').textContent='End test';$('score').textContent=`Round 1 of 10`;if(!S?.play)await act(5);await round();});
+async function endTest(){if(!T)return;const t=T;T=null;await setP(t.i,t.v);hide(false);$('bq').hidden=true;$('bs').textContent='Start test';showP();}
+$('h1').onclick=()=>hearOne(1);$('h2').onclick=()=>hearOne(2);
+async function say(k){const good=k===T.x;T.n++;T.ok+=good;if(T.n<10){$('score').textContent=`${good?'Right':'Wrong'}. ${T.ok} of ${T.n}. Round ${T.n+1} of 10`;await round();return;}
+  const n=T.ok,l=P[T.i].label;await endTest();$('score').textContent=`${n} of 10. ${n>=9?`You can hear ${l}.`:n>=7?'Maybe. Guessing gets this far about one time in six.':'No better than guessing at this setting.'}`;}
+$('s1').onclick=()=>say(1);$('s2').onclick=()=>say(2);
+$('build').textContent="{{BUILD}}";
+}
+</script>
+</body>
+</html>

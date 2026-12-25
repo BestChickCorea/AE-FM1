@@ -1,0 +1,8 @@
+/build/
+/base/
+app/build/
+app/web/
+node_modules/
+listening/
+# holds the firmware: for a release, not the source
+site/AE FM1 Installer.html
