@@ -297,6 +297,9 @@ static struct {
     uint32_t peak, late0;                /* the LOAD page's */
     uint32_t big_until, glo_at, keys, btn, msg_until, drawn;
     char msg[2][28], tag[4];
+    uint32_t lit, on;                    /* the lights as they are, for the computer */
+    uint32_t vbtn, vbtn_until;           /* buttons and clicks from the computer (remote.inc) */
+    int8_t venc[8];
     int8_t held[NKEYS];
 } ui;
 
@@ -420,6 +423,18 @@ static void reroll(uint32_t seed)
     lossy_reseed(&eng, seed);
 }
 
+static void toggle_play(void)
+{
+    if (!playing)
+        testing = ui.page == PG_LOAD;
+    playing = !playing;
+}
+static int32_t clicks(uint32_t e)        /* the hand's, and the computer's */
+{
+    const int32_t d = plat_enc((int)e) + ui.venc[e & 7u];
+    ui.venc[e & 7u] = 0;
+    return d;
+}
 static void press(uint32_t b, int sh)
 {
     uint32_t i, first = NPAGES;
@@ -437,9 +452,7 @@ static void press(uint32_t b, int sh)
             set.how = (uint8_t)((set.how + 1u) % 3u);
             app_say("PLAY", HOW[set.how]);
         } else {
-            if (!playing)
-                testing = ui.page == PG_LOAD;
-            playing = !playing;
+            toggle_play();
             app_say(playing ? "PLAYING" : "STOPPED", !playing ? "" : testing ? "SIX NOTES HELD" : HOW[set.how]);
         }
         return;
@@ -502,7 +515,7 @@ static void press(uint32_t b, int sh)
 
 static void input(void)
 {
-    const uint32_t keys = plat_keys(), btn = plat_buttons(), now = plat_ms();
+    const uint32_t now = plat_ms(), keys = plat_keys(), btn = plat_buttons() | (now < ui.vbtn_until ? ui.vbtn : 0u);
     const int sh = btn >> B_SEL & 1u;
     uint32_t k, n = 0;
     int32_t d;
@@ -542,17 +555,17 @@ static void input(void)
     }
     ui.btn = btn;
     for (k = 0; k < 4u; k++)
-        if ((d = plat_enc(EN_K1 + (int)k)) && PAGE[ui.page].id[k] != NIL)
+        if ((d = clicks(EN_K1 + k)) && PAGE[ui.page].id[k] != NIL)
             turn(PAGE[ui.page].id[k], d), ui.glo_used = 1;
-    if ((d = plat_enc(EN_SELECT))) {
+    if ((d = clicks(EN_SELECT))) {
         if (ui.saving)
             ui.to = (uint8_t)clamp(ui.to + d, 0, (int32_t)NUSER - 1), ui.redraw = 1, ann_say(slot_name(NSOUNDS + ui.to), 0, ANN_NOW);
         else
             pick_slot(d);
     }
-    if ((d = plat_enc(EN_PRESET)))
+    if ((d = clicks(EN_PRESET)))
         turn(LP_BOARD, d);
-    if ((d = plat_enc(EN_ALGO)))
+    if ((d = clicks(EN_ALGO)))
         turn(LP_VOICE_ORDER, d);
     {
         uint32_t lit = 1u << PAGE[ui.page].btn, on = 0, i;
@@ -564,7 +577,8 @@ static void input(void)
                 on |= q >= 0 && q < NKEYS ? 1u << q : 0u;
             }
         plat_glow(1);
-        plat_leds(lit | btn | (playing ? 1u << B_PLAY : 0u), on | keys);
+        ui.lit = lit | (playing ? 1u << B_PLAY : 0u), ui.on = on | keys;
+        plat_leds(ui.lit | btn, ui.on);
     }
 }
 void app_input_only(void) { input(); }

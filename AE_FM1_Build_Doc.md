@@ -353,7 +353,8 @@ All 50 checks pass on a computer, also under memory and undefined-behavior check
 4. Finish the app after the listening round: themes, naming sounds, MIDI clock, backup.
 5. Installer page: **made** (`tools/make_installer.py`). Its package was written to a simulated flash by felucca-bsp's own update loader, a power cut included; never to a real FM-1.
 6. FM-1 tests, **begun**. First run, 25 December 2026, version 0.3-dev, STRESS TEST for a minute: peak load 55%, both cores running, no late blocks, no gaps, 360 MHz, 520 of the second core's 2,816 stack bytes used. PLAY was on NOTE BY NOTE, so three or four voices sounded, not six. From instruction counts, six should add little: the first core, with two voices and the effects, is the busier one. **Next:** the same with six held (PLAY on the LOAD page now does that), then noise, both flash chips, both screen types.
-7. Later: Controls tab, backup, guide and MCP server, from the same parameter table.
+7. MCP server: **made** (`tools/ae-fm1-mcp`), with a check for pages, knobs, controls, octave lights, stuck notes, sounds and load. The firmware tells it the load, lights, page and screen words, and takes presses and turns (messages 0D to 12, version 0.5). In simulation it passes, and it caught six faults put in on purpose. Its first run found a real one: "SIX TIRED VOICES" was a letter too long for the screen, and is now SIX OLD VOICES. Not yet used with a real FM-1.
+8. Later: Controls tab, backup and guide.
 
 ## 11. Still open
 

@@ -2,7 +2,7 @@
 
 An analog-behaving synth for the M-VAVE FM-1, with a circuit board you can crowd. Inspired by Mark Barton's
 [Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
-Version 0.4-dev, in development. Version 0.3-dev has run on one FM-1.
+Version 0.5-dev, in development. Version 0.3-dev has run on one FM-1.
 
 The name is written AE FM1 in code, file names and USB.
 
@@ -16,6 +16,7 @@ The name is written AE FM1 in code, file names and USB.
 | `web/` | The emulator page's source |
 | `tests/` | Engine tests, a host simulator script, a browser test |
 | `site/` | The built emulator |
+| `tools/ae-fm1-mcp/` | An MCP server that works the FM-1 over USB and tests it; `site/AE-FM1.mcpb` is it as a Claude desktop extension |
 | `tools/make_glyphs.py` | Makes `app/ae_glyph.h`, the letter Æ for the screen |
 | `tools/make_installer.py` | Makes the installer page, with the firmware inside, from a package you have built |
 
@@ -26,6 +27,8 @@ The name is written AE FM1 in code, file names and USB.
 
     FM1B_OPEN_TC=PATH_TO_LLVM/bin python3 base/tools/build.py app   # the FM-1 package, with pi32v2-llvm
     tools/make_installer.py                                  # then site/AE FM1 Installer.html
+    tools/make_mcpb.sh                                       # then site/AE-FM1.mcpb
+    node tools/ae-fm1-mcp/test_mcp.mjs                       # its tests
     node tests/emulator.mjs; node tests/installer.mjs        # both pages in Chrome (Playwright)
 
 Before installing, copy the whole FM-1 with [M-Flasher](https://github.com/jvitkauskas/m-flasher): Æ FM1 saves its sounds

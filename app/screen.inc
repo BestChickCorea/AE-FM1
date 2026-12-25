@@ -237,6 +237,12 @@ void app_splash(void)
     cv_text((240 - text_w(&FONT_S, APP_VERSION)) / 2, 42, &FONT_S, APP_VERSION, RGB(150, 136, 118));
     cv_blit(0, 92);
 }
+static const char *help_line(uint32_t now)
+{
+    if (ui.page == PG_AENV && slow_filter())
+        return "The filter still opens slowly and hides this. Press ENV for its ATTACK.";
+    return now < ui.big_until && ui.touched != NIL && LOSSY_PARAM[ui.touched].what[0] ? LOSSY_PARAM[ui.touched].what : PAGE[ui.page].what;
+}
 static void page_marks(void)             /* the button's other pages: a dot each, this one filled, and in figures */
 {
     uint32_t of, i;
@@ -310,15 +316,12 @@ static void draw(void)
     cv_blit(0, 142);
     cv_begin(240, 48, C_BLACK);
     {
-        const char *w = now < ui.big_until && ui.touched != NIL && LOSSY_PARAM[ui.touched].what[0] ? LOSSY_PARAM[ui.touched].what : PAGE[ui.page].what;
-        if (ui.page == PG_AENV && slow_filter())
-            w = "The filter still opens slowly and hides this. Press ENV for its ATTACK.";
         if (ui.page == PG_HOME)
             the_name(8, 0, &FONT_AE_XS, &FONT_XS, C_HI);
         else
             cv_text(8, 0, &FONT_XS, PAGE[ui.page].name, C_HI);
         page_marks();
-        wrap_text(8, 15, 226, &FONT_XS, 15, 2, w, C_GRAY);
+        wrap_text(8, 15, 226, &FONT_XS, 15, 2, help_line(now), C_GRAY);
     }
     cv_blit(0, 192);
 }
