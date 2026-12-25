@@ -70,6 +70,7 @@ button[aria-pressed=true],button.go{background:var(--copper);border-color:var(--
 
 <style>
 #play{margin:18px 0 0}#play .row{gap:8px}
+#about{min-height:1.5em;font-weight:600}
 .mac{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 20px;margin:14px 0 26px}
 label.s{display:block}label.s span{display:flex;justify-content:space-between;gap:8px;font:600 16px "Barlow Semi Condensed",system-ui,sans-serif}
 label.s small{display:block;color:var(--soft);font-size:14px;line-height:1.35}
@@ -77,8 +78,10 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--copper);tou
 @media(max-width:760px){.mac{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <section id="play" aria-label="Sound and macros">
-<div class="row"><button class="go" id="run" aria-pressed="false">Play by itself</button><select id="how" aria-label="How it plays"><option value="0">Note by note</option><option value="1">Chords</option><option value="2">Held</option></select><select id="sound" aria-label="Sound"></select><button id="tune">Tune</button><button id="reroll">New parts</button><button id="unroll">Parts before</button></div>
+<div class="row"><button class="go" id="run" aria-pressed="false">Play by itself</button><select id="how" aria-label="What it plays"></select><select id="sound" aria-label="Sound"></select><button id="tune">Tune</button><button id="reroll">New parts</button><button id="unroll">Parts before</button></div>
+<p id="about" role="status"></p>
 <div class="mac" id="mac"></div>
+<details id="pats"><summary>Patterns</summary><div class="shape" id="pat"></div></details>
 </section>
 
 <style>
@@ -125,8 +128,8 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--copper);tou
 </style>
 <details id="all"><summary>Every other control</summary><div id="rest"></div></details>
 <details><summary>On the panel and the computer keyboard</summary>
-<p>HOME has the four macros. EDIT is oscillators, ENV filter and envelopes, LFO, SEQ voices, FX effects, GLO the board, supply and load. Press a button again for its next page: the dots and 2/3 on the screen say which. An octave light means the keys have moved from middle C, and which way. Hold GLO for large print.</p>
-<p>SELECT chooses the sound and PRESETS the board. PLAY plays your last chord by itself. REC tunes, and SEL with REC fits new parts. SAVE, turn SELECT, then SAVE keeps a sound in this browser.</p>
+<p>HOME has the four macros. EDIT is oscillators, ENV filter and envelopes, LFO, SEQ voices, FX effects, GLO the board, supply and load, ARP the patterns. Press a button again for its next page: the dots and 2/3 on the screen say which. An octave light means the keys have moved from middle C, and which way. Hold GLO for large print.</p>
+<p>SELECT chooses the sound and PRESETS the board. PLAY starts the pattern ARP showed last, on your last chord. Tap SEL with PLAY for the tempo. REC tunes, and SEL with REC fits new parts. SAVE, turn SELECT, then SAVE keeps a sound in this browser.</p>
 <p><kbd>A</kbd> to <kbd>'</kbd> are white keys from F3, with the sharps on the row above. <kbd>Z</kbd> <kbd>X</kbd> octave, <kbd>Space</kbd> play, <kbd>1</kbd> to <kbd>8</kbd> the four knobs, <kbd>Esc</kbd> HOME.</p></details>
 <footer><p><span id="build"></span> Inspired by Mark Barton's <a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Why Modern Digital Synthesis Is More Analog Than Analog</a>. Unofficial: not made or endorsed by M-VAVE. Built on fm1-base by Charles Vestal and felucca-bsp (MPL-2.0).</p></footer>
 </main>
@@ -145,7 +148,7 @@ box.addEventListener('pointermove',e=>{if(!down.has(e.pointerId))return;const k=
 for(const t of['pointerup','pointercancel'])addEventListener(t,lift);}
 
 /* ---- asking the firmware: one message at a time, each waits for its answer ---- */
-let on=false,P=[],V=[],names=[],nF=0,slot=1,B=null,mesh=null,S=null,waiting=null;const line=[];
+let on=false,P=[],V=[],names=[],nF=0,nU=0,slot=1,B=null,mesh=null,S=null,waiting=null;const line=[];
 const two=v=>[v>>7&127,v&127],num=(b,i)=>b[i]<<7|b[i+1];
 function next(){if(waiting||!line.length||!post)return;waiting=line.shift();post({type:'sx',b:[0xF0,0x7D,0x4C,0x59,...waiting.b,0xF7]});waiting.t=setTimeout(()=>{const w=waiting;waiting=null;w.no&&w.no();next();},1500);}
 const ask=(...b)=>new Promise((ok,no)=>{line.push({b,ok,no:()=>ok(null)});next();});
@@ -160,11 +163,15 @@ function readB(b){if(!b)return;B={star:b[0],shield:b[1],at:[]};for(let i=0;i<19;
 async function meshNow(){const b=await ask(10);if(!b)return;mesh={near:[],bleed:[],heat:[],pull:[]};for(let v=0;v<6;v++){mesh.near.push([b[6*v],b[6*v+1]]);mesh.bleed.push([b[6*v+2]/127,b[6*v+3]/127]);mesh.heat.push(b.slice(36+6*v,42+6*v).map(x=>x/127));mesh.pull.push(b.slice(72+6*v,78+6*v).map(x=>x/127));}drawB();facts();}
 async function ready(){
   const h=await ask(1);if(!h){msg('The firmware did not answer. Reload the page.',true);return;}
-  const n=num(h,1);nF=h[3];P=[];
+  const n=num(h,1);nF=h[3];nU=h[4];P=[];
   for(let i=0;i<n;i++){const b=await ask(2,...two(i));if(!b)return;const[key,label,what,ch]=strs(b.slice(8));P.push({lo:num(b,2)-8192,hi:num(b,4)-8192,def:num(b,6)-8192,key,label,what,ch:ch?ch.split('|'):null});}
   build();await namesNow();await pull();await pullBoard();on=true;poll();
 }
-async function namesNow(){const b=await ask(7);if(!b)return;names=strs(b).slice(0,-1);$('sound').innerHTML=names.map((s,i)=>i>=nF&&s==='EMPTY'?'':`<option value="${i}"></option>`).join('');for(const o of $('sound').options)o.textContent=(+o.value<nF?'':'Mine: ')+names[o.value];$('sound').value=slot;}
+async function namesNow(){const all=[];while(all.length<nF+nU){const b=await ask(7,...two(all.length));if(!b)return;const got=strs(b.slice(2)).slice(0,-1);if(!got.length)break;all.push(...got);}names=all;
+  const from=names.indexOf('NEW OR WORN'),after=names.indexOf('LADDER BASS'),end=names.indexOf('STRESS TEST'),opt=(a,b)=>names.slice(a,b).map((s,i)=>i+a>=nF&&s==='EMPTY'?'':`<option value="${i+a}"></option>`).join('');
+  $('sound').innerHTML=`<optgroup label="To play">${opt(0,from)}</optgroup><optgroup label="One quirk each">${opt(from,after)}</optgroup><optgroup label="After familiar synths">${opt(after,end)}</optgroup><optgroup label="More">${opt(end,names.length)}</optgroup>`;
+  for(const o of $('sound').options)o.textContent=(+o.value<nF?'':'Mine: ')+names[o.value];$('sound').value=slot;await tell();}
+async function tell(){const b=slot<nF?await ask(19,slot):null;$('about').textContent=b?strs(b)[0]:'';}
 let ticks=0,lastV='';
 async function poll(){
   const b=await ask(5);
@@ -176,20 +183,22 @@ async function poll(){
   setTimeout(poll,110);
 }
 /* ---- controls, from the firmware's own words ---- */
-let busy=0;const MAC=['macro.condition','macro.rail','macro.bias','macro.proximity'],SHAPE={Waves:['osc.wave1','osc.wave2'],'':['osc.mix','osc.detune','osc.pulse_width','osc.start'],Filter:['filter.cutoff','filter.resonance','filter.env_amount','filter.drive'],'Filter envelope':['filter_env.attack','filter_env.decay','filter_env.sustain','filter_env.release'],'Amp envelope':['amp_env.attack','amp_env.decay','amp_env.sustain','amp_env.release']},SKIP=[...MAC,'board.layout',...Object.values(SHAPE).flat()];
+let busy=0;const MAC=['macro.condition','macro.rail','macro.bias','macro.proximity'],SHAPE={Waves:['osc.wave1','osc.wave2'],'':['osc.mix','osc.detune','osc.pulse_width','osc.start'],Filter:['filter.cutoff','filter.resonance','filter.env_amount','filter.drive'],'Filter envelope':['filter_env.attack','filter_env.decay','filter_env.sustain','filter_env.release'],'Amp envelope':['amp_env.attack','amp_env.decay','amp_env.sustain','amp_env.release']},PAT={'':['pattern.tempo'],Arpeggio:['arp.order','arp.rate','arp.octaves','arp.gate'],Chords:['chords.progression','chords.voicing','chords.rhythm','chords.key'],Euclid:['euclid.steps','euclid.hits','euclid.rotate','euclid.rate'],Turing:['turing.length','turing.change','turing.range','turing.rate']},SKIP=[...MAC,'board.layout','pattern.play',...Object.values(SHAPE).flat(),...Object.values(PAT).flat()];
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function ctl(i){const p=P[i];return p.ch?`<label class="s"><span>${esc(p.label)}</span><select data-p="${i}">${p.ch.map((c,k)=>`<option value="${k+p.lo}">${esc(c)}</option>`).join('')}</select><small>${esc(p.what)}</small></label>`:`<label class="s"><span>${esc(p.label)} <b data-v="${i}"></b></span><input type="range" data-p="${i}" min="${p.lo}" max="${p.hi}"><small>${esc(p.what)}</small></label>`;}
 const GROUP={osc:'Oscillators',filter:'Filter',filter_env:'Filter envelope',amp_env:'Amp envelope',lfo:'LFO',voice:'Voices',chorus:'Effects',delay:'Effects',reverb:'Effects',patch:'Voices',rail:'Supply and drift',drift:'Supply and drift'};
 function build(){
   $('mac').innerHTML=MAC.map(k=>ctl(id(k))).join('');
   $('shape').innerHTML=Object.entries(SHAPE).map(([n,a])=>(n?`<h3>${n}</h3>`:'')+a.map(k=>ctl(id(k)).replace('class="s"',k.startsWith('osc.wave')?'class="s w"':'class="s"')).join('')).join('')+'<p id="hide" role="status" hidden>The filter still opens slowly, so the start sounds soft. Lower the filter envelope\'s ATTACK too.</p>';
+  $('pat').innerHTML=Object.entries(PAT).map(([n,a])=>(n?`<h3>${n}</h3>`:'')+a.map(k=>ctl(id(k))).join('')).join('');
+  $('how').innerHTML=P[id('pattern.play')].ch.map((c,i)=>`<option value="${i}">${c==='ARP'?'Arpeggio':c[0]+c.slice(1).toLowerCase()}</option>`).join('');
   const g={};P.forEach((p,i)=>{if(!SKIP.includes(p.key))(g[GROUP[p.key.split('.')[0]]||'More']??=[]).push(i);});
   $('rest').innerHTML=Object.entries(g).map(([n,a])=>`<h3>${n}</h3>`+a.map(ctl).join('')).join('');
   $('boards').innerHTML=P[id('board.layout')].ch.slice(0,4).map((c,i)=>`<button data-b="${i}" aria-pressed="false">${esc(c[0]+c.slice(1).toLowerCase())}</button>`).join('');
   $('what').innerHTML=MAC.map(k=>`<option value="${id(k)}">${P[id(k)].label}</option>`).join('');$('what').value=id('macro.proximity');
 }
-/* a wave's name, or how far between two, in the firmware's words */
-const waves=()=>[id('osc.wave1'),id('osc.wave2')],told={};
+/* a wave's name, a percentage, a tempo: what the firmware writes in words */
+const waves=()=>['osc.wave1','osc.wave2','pattern.tempo','arp.octaves','arp.gate','turing.change','turing.range'].map(id),told={};
 async function waveText(){for(const i of waves()){if(told[i]===V[i])continue;told[i]=V[i];const b=await ask(12,...two(i));if(b){const e=document.querySelector(`[data-v="${i}"]`);if(e)e.textContent=strs(b.slice(2))[0];}}}
 function showP(){document.querySelectorAll('[data-p]').forEach(e=>{if(e!==document.activeElement||e.tagName==='SELECT'||!busy)e.value=V[e.dataset.p];});document.querySelectorAll('[data-v]').forEach(e=>{if(!waves().includes(+e.dataset.v))e.textContent=V[e.dataset.v];});waveText();
   $('hide').hidden=!(V[id('amp_env.attack')]<16&&V[id('filter_env.attack')]>24&&V[id('filter.env_amount')]>6&&V[id('filter.cutoff')]<100);
@@ -199,8 +208,8 @@ function soon(i,v){pend[i]=v;V[i]=v;showP();if(late)return;late=setTimeout(()=>{
 document.addEventListener('input',e=>{const i=e.target.dataset?.p;if(i===undefined)return;busy=1;clearTimeout(document.bt);document.bt=setTimeout(()=>busy=0,600);endTest();soon(+i,+e.target.value);});
 const need=f=>async(...a)=>{if(!on){msg('Turn the FM-1 on first: press its screen.');return;}await f(...a);};
 $('run').onclick=()=>{power();if(on)act(5);};
-$('how').onchange=need(async()=>{const p=S?.play;await act(6,+$('how').value);if(p)await act(5);});
-$('sound').onchange=need(async()=>{endTest();slot=+$('sound').value;hist.length=0;$('undo').disabled=true;await act(4,slot);await pull();await pullBoard();});
+$('how').onchange=need(()=>act(6,+$('how').value));
+$('sound').onchange=need(async()=>{endTest();slot=+$('sound').value;hist.length=0;$('undo').disabled=true;await act(4,slot);await tell();await pull();await pullBoard();});
 $('tune').onclick=need(()=>act(2));$('reroll').onclick=need(()=>act(1));$('unroll').onclick=need(()=>act(3));
 $('boards').onclick=need(async e=>{const b=e.target.dataset.b;if(b===undefined)return;keep();await setP(id('board.layout'),+b);showP();await pullBoard();});
 
@@ -256,8 +265,8 @@ let T=null;
 async function hearOne(k){T.at=k;$('h1').setAttribute('aria-pressed',k===1);$('h2').setAttribute('aria-pressed',k===2);await ask(4,...two(T.i),...two((k===T.x?T.v:0)+8192));}
 const hide=h=>{for(const e of[$('mac'),$('cmp')])e.inert=h,e.style.opacity=h?.35:1;busy=h?1:0;const v=$('veil');if(h&&!v){const d=document.createElement('div');d.id='veil';d.textContent='Blind test';bezel.appendChild(d);}else if(!h&&v)v.remove();};   /* the FM-1's screen would tell */
 async function round(){T.x=Math.random()<.5?1:2;await hearOne(1);}
-$('bs').onclick=need(async()=>{if(T){await endTest();return;}await offBoard(false);const i=+$('what').value,v=V[i];if(v<8){$('score').textContent=`Turn ${P[i].label} up first, so there is something to hear.`;return;}T={i,v,x:1,n:0,ok:0};hide(true);$('bq').hidden=false;$('bs').textContent='End test';$('score').textContent=`Round 1 of 10`;if(!S?.play)await act(5);await round();});
-async function endTest(){if(!T)return;const t=T;T=null;await setP(t.i,t.v);hide(false);$('bq').hidden=true;$('bs').textContent='Start test';showP();}
+$('bs').onclick=need(async()=>{if(T){await endTest();return;}await offBoard(false);const i=+$('what').value,v=V[i];if(v<8){$('score').textContent=`Turn ${P[i].label} up first, so there is something to hear.`;return;}T={i,v,x:1,n:0,ok:0,gate:V[id('arp.gate')]};await setP(id('arp.gate'),48);hide(true);$('bq').hidden=false;$('bs').textContent='End test';$('score').textContent=`Round 1 of 10`;if(!S?.play)await act(5);await round();});
+async function endTest(){if(!T)return;const t=T;T=null;await setP(t.i,t.v);await setP(id('arp.gate'),t.gate);hide(false);$('bq').hidden=true;$('bs').textContent='Start test';showP();}
 $('h1').onclick=()=>hearOne(1);$('h2').onclick=()=>hearOne(2);
 async function say(k){const good=k===T.x;T.n++;T.ok+=good;if(T.n<10){$('score').textContent=`${good?'Right':'Wrong'}. ${T.ok} of ${T.n}. Round ${T.n+1} of 10`;await round();return;}
   const n=T.ok,l=P[T.i].label;await endTest();$('score').textContent=`${n} of 10. ${n>=9?`You can hear ${l}.`:n>=7?'Maybe. Guessing gets this far about one time in six.':'No better than guessing at this setting.'}`;}

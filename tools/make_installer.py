@@ -60,10 +60,10 @@ meta = json.dumps({"version": version, "product": product, "pkg": pkg_name, "bac
                    "boot": {"pkg": boot_name, "version": ms.MBOOT_VERSION, "sha256": hashlib.sha256(boot.read_bytes()).hexdigest()}})
 # what this one can cost, said where the page says "back up first"
 html = one(html, 'confirmbak: "Installing can lose what {{NAME}} has saved."',
-           'confirmbak: "This is a development build, run on one FM-1 so far (version 0.3-dev, for a minute). {{NAME}} keeps its sounds where Subtract 101, Pleroma and '
+           'confirmbak: "This is a development build. Earlier ones have run on one FM-1 so far, briefly. {{NAME}} keeps its sounds where Subtract 101, Pleroma and '
            'other firmwares keep theirs, so saving in it overwrites what they saved. Copy the whole FM-1 first."')
 html = one(html, 'confirmbak: "書き込みで {{NAME}} に保存したものが消えることがあります。"',
-           'confirmbak: "{{NAME}} は開発中の試作版で、実機での確認は 0.3-dev を 1 台で短時間動かしただけです。ほかのファームウェアが保存した音色などが消えることがあります。先に FM-1 全体をバックアップしてください。"')
+           'confirmbak: "{{NAME}} は開発中の試作版で、以前の版を 1 台の実機で短時間動かしただけです。ほかのファームウェアが保存した音色などが消えることがあります。先に FM-1 全体をバックアップしてください。"')
 html = one(html, 'backuplink: "Back up {{NAME}}"', 'backuplink: "Copy the whole FM-1 with M-Flasher"')
 html = one(html, 'backuplink: "{{NAME}} をバックアップする"', 'backuplink: "M-Flasher で FM-1 全体をバックアップする"')
 html = one(html, 'href="../backup/"', f'href="{FLASHER}"', 2)

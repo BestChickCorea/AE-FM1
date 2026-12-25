@@ -31,7 +31,17 @@ for (const [name, vp, touch] of [['desktop', { width: 1280, height: 900 }, false
   if (shots) await p.locator('#shape').screenshot({ path: `${shots}/${name}_shape.png` });
   await p.locator('#shape label:has-text("ATTACK") input').nth(0).fill('0'); await p.waitForTimeout(300);
   check(!await p.isVisible('#hide'), name + ': until its attack is quick too');
+  await p.locator('#sound').selectOption({ label: 'SAGGING CHORD' }); await p.waitForTimeout(600);
+  check(/RAIL to 0/.test(await p.textContent('#about')) && await p.locator('#mac input').nth(1).inputValue() === '127', name + ': a sound says what it shows');
+  check((await p.locator('#sound option').count()) >= 34 && (await p.locator('#sound optgroup').count()) === 4, name + ': every sound listed, in groups');
+  await p.locator('#sound').selectOption({ label: 'THRIFT PAD' }); await p.waitForTimeout(500);
+  await p.locator('#how').selectOption({ label: 'Chords' }); await p.waitForTimeout(300);
   await p.click('#run'); await p.waitForTimeout(2500);
+  await p.click('#pats summary');
+  await p.locator('#pat select').nth(2).selectOption({ label: 'JAZZ' }); await p.waitForTimeout(600);
+  check(await p.locator('#pat select').nth(2).evaluate(e => e.selectedOptions[0].textContent) === 'JAZZ', name + ': the progression changes as it plays');
+  check(/63%/.test(await p.textContent('#pat')) && /2 OCT/.test(await p.textContent('#pat')), name + ': pattern values read as on the FM-1');
+  if (shots) await p.locator('#play').screenshot({ path: `${shots}/${name}_play.png` });
   const lit = await p.evaluate(() => [...document.querySelectorAll('#pcb g g[opacity="1"]')].length);
   check(lit >= 3, name + ': it plays by itself, voices lit on the board');
   const tr = () => p.evaluate(() => document.querySelector('[aria-label="Voice 1 oscillator"]').getAttribute('transform'));

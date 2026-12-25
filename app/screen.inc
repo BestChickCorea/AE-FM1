@@ -196,6 +196,78 @@ static void v_load(void)                 /* how hard the FM-1 is working: the nu
     t[0] = 0, cat(t, "CLOCK "), num((int32_t)(khz / 1000u), n), cat(t, khz ? n : "?"), cat(t, " MHZ   STACK 2 "), num((int32_t)plat_cpu2_stack(), n), cat(t, n);
     cv_text(10, 92, &FONT_S, t, C_GRAY);
 }
+static void v_gen(void)                  /* the pattern: what it plays, and where it is now */
+{
+    const uint8_t *p = gen_p;
+    const uint32_t step = gen.step ? gen.step - 1u : 0u;
+    const int run = gen.want == 1u;
+    uint32_t i, n;
+    char t[16];
+    gen_text(GEN_TEMPO, p[GEN_TEMPO], t);
+    if (ui.page != PG_HOLD)
+        cv_text(232 - text_w(&FONT_S, t), 98, &FONT_S, t, C_GRAY);
+    cv_text(8, 98, &FONT_S, run ? "PLAYING" : "STOPPED", run ? C_HI : C_GRAY);
+    switch (ui.page) {
+    case PG_ARP: {                       /* the cycle, high notes high */
+        uint8_t l[GEN_LIST], lo = 127, hi = 0;
+        n = gen_arp_list(&gen, p, l);
+        for (i = 0; i < n; i++)
+            lo = l[i] < lo ? l[i] : lo, hi = l[i] > hi ? l[i] : hi;
+        for (i = 0; i < n; i++) {
+            const int32_t w = 224 / (int32_t)n, g = (w - 1) * (p[GA_GATE] < 16u ? p[GA_GATE] : 16) / 16, y = 80 - (l[i] - lo) * 70 / (hi > lo ? hi - lo : 1);
+            const int on = run && (p[GA_PAT] == 3u ? l[i] == gen.last : step % n == i);
+            cv_rect(8 + (int32_t)i * w, y, g < 2 ? 2 : g, 7, on ? C_WHITE : C_HI);
+        }
+        return;
+    }
+    case PG_CHORDS: {                    /* the progression, then the bar's rhythm */
+        const uint32_t wide = gen_prog_len(p) == 12u, bar = run ? (step >> 3) % (wide ? 12u : 4u) : 99u;
+        n = wide ? 12u : 4u;
+        for (i = 0; i < n; i++) {
+            const int32_t w = wide ? 37 : 56, x = 8 + (int32_t)(wide && i >= 6u ? i - 6u : i) * w, y = wide ? 4 + (i >= 6u ? 30 : 0) : 10;
+            gen_chord_name(p, i, t);
+            cv_rect(x, y, w - 3, wide ? 26 : 44, i == bar ? C_DIM : C_LINE);
+            centred(x, w - 3, y + (wide ? 6 : 14), wide ? &FONT_T : &FONT_B, t, i == bar ? C_WHITE : C_HI);
+        }
+        for (i = 0; i < 8u; i++) {
+            const int at = run && (step & 7u) == i;
+            cv_rect(8 + (int32_t)i * 28, 74, 24, 14, gen_rhythm_hit(p, i) ? at ? C_WHITE : C_HI : at ? C_GRAY : C_LINE);
+        }
+        return;
+    }
+    case PG_EUCLID:
+        n = p[GE_STEPS];
+        for (i = 0; i < n; i++) {
+            const int32_t w = 224 / (int32_t)n, x = 8 + (int32_t)i * w, k = w > 40 ? 40 : w;
+            const int hit = gen_euclid_hit(i, n, p[GE_HITS], p[GE_ROT]), at = run && step % n == i;
+            cv_rect(x, hit ? 14 : 58, k - 2, hit ? 58 : 14, hit ? at ? C_WHITE : C_HI : at ? C_GRAY : C_LINE);
+            if (!(i & 3u))
+                cv_rect(x, 80, k - 2, 3, C_DIM);         /* the beats, at four steps each */
+        }
+        return;
+    case PG_TURING:                      /* the loop as it stands, from the note playing now */
+        n = p[GT_LEN];
+        for (i = 0; i < n; i++) {
+            const uint32_t reg = gen.reg, q = reg << i | (reg & ((1u << n) - 1u)) >> (n - i);
+            const int32_t w = 224 / (int32_t)n, y = 80 - (gen_turing_note(&gen, p, (uint16_t)q) - gen.root) * 70 / (12 * (p[GT_RANGE] + 1));
+            cv_rect(8 + (int32_t)i * w, y, w > 40 ? 38 : w - 2, 7, !i && run ? C_WHITE : C_HI);
+        }
+        if (!p[GT_CHANGE])
+            cv_text(100, 98, &FONT_S, "LOCKED", C_HI);
+        return;
+    default: {                           /* the chord, on two octaves of names */
+        int32_t x = 10;
+        for (i = 0; i < gen.nheld; i++) {
+            static const char *const NM[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+            uint32_t k = gen.held[i], o = 0;
+            while (k >= 12u)
+                k -= 12u, o++;
+            t[0] = 0, cat(t, NM[k]), num((int32_t)o - 1, t + length(t));
+            x = cv_text(x, 34, &FONT_M, t, C_HI) + 8;
+        }
+    }
+    }
+}
 static void v_page(void)
 {
     switch (ui.page) {
@@ -205,6 +277,7 @@ static void v_page(void)
     case PG_AENV: v_env(LP_AMP_A); break;
     case PG_VOICE: case PG_VOICE2: case PG_LFO: case PG_SUPPLY: v_voices(); break;
     case PG_LOAD: v_load(); break;
+    case PG_ARP: case PG_CHORDS: case PG_EUCLID: case PG_TURING: case PG_HOLD: v_gen(); break;
     case PG_FX1: case PG_FX2:
         wrap_text(12, 14, 216, &FONT_S, 20, 4, ui.page == PG_FX1 ? "The chorus is an old delay chip: dull, a little noisy, its sides not quite alike. Each repeat is darker and thicker."
                                                                  : "The reverb stays clean. Something has to be the room.", C_GRAY);
@@ -212,14 +285,25 @@ static void v_page(void)
     default: v_board();
     }
 }
+static const struct { uint8_t id; const char *lo, *hi; } ENDS[] = {
+    {LP_CONDITION, "MINT", "WORN OUT"}, {LP_RAIL, "FIRM", "STARVED"}, {LP_BIAS, "CLEAN", "BRUISED"}, {LP_PROXIMITY, "ROOMY", "CROWDED"},
+    {LP_MIX, "WAVE 1", "WAVE 2"}, {LP_CUTOFF, "DARK", "BRIGHT"}, {LP_RES, "FLAT", "SINGING"}, {LP_DRIVE, "CLEAN", "PUSHED"},
+    {LP_AMP_A, "FAST", "SLOW"}, {LP_FLT_A, "FAST", "SLOW"}, {LP_LFO_RATE, "SLOW", "FAST"}, {LP_REV_SIZE, "SMALL", "LARGE"},
+    {LP_N + GT_CHANGE, "LOCKED", "UPSIDE DOWN"}, {LP_N + GA_GATE, "SHORT", "OVERLAP"},
+};
 static void big(uint32_t id, int32_t y, int32_t h)
 {
     char t[24];
-    value_text(id, eng.p[id], t);
-    cv_text(8, y + 2, &FONT_S, LOSSY_PARAM[id].label, C_GRAY);
+    value_text(id, val(id), t);
+    cv_text(8, y + 2, &FONT_S, ctl(id)->label, C_GRAY);
     cv_text(8, y + h - 34, text_w(&FONT_L, t) < 226 ? &FONT_L : &FONT_M, t, C_WHITE);
-    if (!LOSSY_PARAM[id].choices) {
-        const int32_t lo = LOSSY_PARAM[id].lo, w = (eng.p[id] - lo) * 130 / (LOSSY_PARAM[id].hi - lo);
+    if (!ctl(id)->choices) {
+        const int32_t lo = ctl(id)->lo, w = (val(id) - lo) * 130 / (ctl(id)->hi - lo);
+        for (uint32_t i = 0; i < sizeof ENDS / sizeof ENDS[0]; i++)
+            if (ENDS[i].id == id) {      /* what each end is */
+                cv_text(96, y + h - 38, &FONT_XS, ENDS[i].lo, C_GRAY);
+                cv_text(228 - text_w(&FONT_XS, ENDS[i].hi), y + h - 38, &FONT_XS, ENDS[i].hi, C_GRAY);
+            }
         cv_rect(96, y + h - 20, 132, 8, C_LINE), cv_rect(97, y + h - 19, w, 6, C_HI);
     }
 }
@@ -241,8 +325,54 @@ static const char *help_line(uint32_t now)
 {
     if (ui.page == PG_AENV && slow_filter())
         return "The filter still opens slowly and hides this. Press ENV for its ATTACK.";
-    return now < ui.big_until && ui.touched != NIL && LOSSY_PARAM[ui.touched].what[0] ? LOSSY_PARAM[ui.touched].what : PAGE[ui.page].what;
+    if (now < ui.big_until && ui.touched != NIL && ctl(ui.touched)->what[0])
+        return ctl(ui.touched)->what;
+    return ui.page == PG_HOME && set.slot < NSOUNDS ? SOUNDS[set.slot].about : PAGE[ui.page].what;
 }
+/* the battery, as Subtract 101 draws it: 501 empty to 591 full; a bolt when USB powers the FM-1. Not read yet: nothing */
+static int32_t battery(void)             /* percent, -1 not known */
+{
+    const int32_t raw = plat_battery_raw(), bars = plat_battery();
+    return bars < 0 ? -1 : clamp(raw > 0 ? (raw - 501) * 100 / 90 : bars * 33, 0, 100);
+}
+static void draw_battery(void)
+{
+    const int32_t pc = battery();
+    if (pc < 0)
+        return;
+    cv_rect(208, 0, 32, 24, C_BLACK);
+    cv_rect(212, 7, 20, 11, C_GRAY);
+    cv_rect(213, 8, 18, 9, C_BLACK);
+    cv_rect(232, 10, 2, 5, C_GRAY);
+    if (plat_battery() == 4) {
+        cv_line(224, 9, 219, 13, C_HI);
+        cv_line(219, 13, 225, 12, C_HI);
+        cv_line(225, 12, 220, 16, C_HI);
+    } else if (pc * 16 / 100 > 0)
+        cv_rect(214, 9, pc * 16 / 100, 7, pc > 15 ? C_HI : RGB(255, 90, 80));
+}
+#ifdef PLAT_HOST
+static int over(const char *s)           /* more than its two lines, or a word too wide */
+{
+    cv_begin(240, 48, C_BLACK);
+    if (wrap_text(8, 0, 226, &FONT_XS, 15, 9, s, C_GRAY) <= 2u)
+        return 0;
+    printf("  too wordy: %s\n", s);
+    return 1;
+}
+static int too_wordy(void)
+{
+    int n = 0;
+    uint32_t i;
+    for (i = 0; i < NCTL; i++) n += over(ctl(i)->what);
+    for (i = 0; i < NPAGES; i++) n += over(PAGE[i].what);
+    for (i = 0; i < NSOUNDS; i++) {
+        n += over(SOUNDS[i].about);
+        if (length(SOUNDS[i].name) > 15u || text_w(&FONT_B, SOUNDS[i].name) > 164) printf("  too long: %s\n", SOUNDS[i].name), n++;
+    }
+    return n;
+}
+#endif
 static void page_marks(void)             /* the button's other pages: a dot each, this one filled, and in figures */
 {
     uint32_t of, i;
@@ -279,6 +409,7 @@ static void draw(void)
         cv_text(8, 4, &FONT_B, t, C_HI);
         cv_text(42, 4, &FONT_B, name, C_WHITE);
     }
+    draw_battery();
     cv_blit(0, 0);
     if (ui.zoom) {                       /* large print: the page's four, a row each */
         for (k = 0; k < 4u; k++) {
@@ -302,10 +433,10 @@ static void draw(void)
             const char *lab;
             if (id == NIL)
                 continue;
-            lab = LOSSY_PARAM[id].label;
+            lab = ctl(id)->label;
             cv_rect(x, 0, 57, 48, C_LINE);
             centred(x, 57, 3, text_w(&FONT_XS, lab) <= 55 ? &FONT_XS : &FONT_T, lab, C_GRAY);
-            value_text(id, eng.p[id], t);
+            value_text(id, val(id), t);
             if (text_w(&FONT_M, t) <= 53)
                 centred(x, 57, 18, &FONT_M, t, C_WHITE);
             else if (text_w(&FONT_XS, t) <= 55)
@@ -339,12 +470,29 @@ void app_frame(void)
     const int moving = ui.page == PG_HOME || ui.page >= PG_BOARD || ui.page == PG_VOICE || ui.page == PG_VOICE2 || ui.page == PG_LFO;
     input();
     ui.peak = plat_cpu_pct() > ui.peak ? plat_cpu_pct() : ui.peak;
+    if (gen.moved)
+        gen.moved = 0, gen_dirty = now | 1u, ui.redraw = 1;
+    if (gen_dirty && now - gen_dirty > 1500u && !gen.want && lossy_quiet(&eng)) {        /* kept when nothing sounds: a write stops the audio */
+        gen_kept_t k;
+        memset(&k, 0, sizeof k);
+        k.magic = GEN_MAGIC, k.n = GEN_NP;
+        memcpy(k.p, gen_p, sizeof k.p);
+        gen_dirty = plat_store_save(OBJ_GEN, &k, sizeof k) == 0 ? 0u : now | 1u;
+    }
+    {
+        static uint8_t warned;           /* once, until it has been charged */
+        const int32_t pc = battery();
+        if (pc >= 0 && plat_battery() != 4 && pc <= 10 && !warned)
+            warned = 1, app_say("BATTERY LOW", "CHARGE IT SOON");
+        else if (pc > 20)
+            warned = 0;
+    }
     if (ann_where())
         say_page();
     ann_tick(now);
     if (busy != was)
         was = busy, ui.redraw = 1;
-    if (ui.redraw || (moving && now - ui.drawn > (lossy_active(&eng) ? 66u : 400u))) {
+    if (ui.redraw || (moving && now - ui.drawn > (lossy_active(&eng) || gen.want ? 66u : 400u))) {
         ui.redraw = 0;
         draw();
     }

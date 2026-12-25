@@ -159,7 +159,7 @@ typedef struct {
     volatile uint8_t shed;
     /* out */
     float bus_k, bus_b, bus_k0, bus_b0, bus_m, bus_m0, lev;             /* the shared output stage: how hard, how lopsided; the level now */
-    float floor, quiet_s, dc_x, dc_y, level;
+    float floor, quiet_s, dc_x, dc_y, level, hum_lv;                    /* hum_lv: the ripple that gets into the sound itself */
     lossy_fx_t fx;
 } lossy_t;
 

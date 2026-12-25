@@ -2,7 +2,7 @@
 
 An analog-behaving synth for the M-VAVE FM-1, with a circuit board you can crowd. Inspired by Mark Barton's
 [Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
-Version 0.5-dev, in development. Version 0.3-dev has run on one FM-1.
+Version 0.6-dev, in development. Versions 0.3 and 0.4 have run on one FM-1.
 
 The name is written AE FM1 in code, file names and USB.
 
@@ -28,6 +28,7 @@ The name is written AE FM1 in code, file names and USB.
     FM1B_OPEN_TC=PATH_TO_LLVM/bin python3 base/tools/build.py app   # the FM-1 package, with pi32v2-llvm
     tools/make_installer.py                                  # then site/AE FM1 Installer.html
     tools/make_mcpb.sh                                       # then site/AE-FM1.mcpb
+    node tests/quirks.mjs                                    # does each explaining sound do what it says?
     node tools/ae-fm1-mcp/test_mcp.mjs                       # its tests
     node tests/emulator.mjs; node tests/installer.mjs        # both pages in Chrome (Playwright)
 
@@ -35,6 +36,12 @@ Before installing, copy the whole FM-1 with [M-Flasher](https://github.com/jvitk
 where other firmwares save theirs, and has no backup of its own yet.
 
 **Pages:** press a button again for its next page. Dots and a count such as 2/3 show which one you are on.
+
+**Patterns:** ARP opens them (arpeggio, chord progressions, Euclidean rhythms, a Turing machine, hold), and PLAY starts the
+one shown last. ALGORITHM is the tempo on those pages, or tap it: hold SEL and tap PLAY.
+
+**Sounds that explain:** F15 to F24 each show one analog quirk, and HOME says what to turn to hear it go. F25 to F33 are
+after familiar kinds of synth, set by what is known of their circuits, not measured against one.
 
 **Load page:** press GLO three times. It shows the load now, its peak, whether both cores run, late blocks and audio gaps.
 Pick the last factory sound, STRESS TEST, then press PLAY: on this page it holds six notes.

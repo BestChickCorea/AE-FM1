@@ -6,23 +6,25 @@
  *   02 DESCRIBE i:2    -> i:2, lo:2 hi:2 def:2, "key" 0 "LABEL" 0 "words" 0 "A|B|C" 0
  *   03 DUMP            -> every value:2
  *   04 SET (i:2 v:2) .. -> i:2 v:2 as they became
- *   05 STATE           -> slot, playing, how, sag, tuned, seed (5 x 7 bits), then a voice: on, level, heat, cents + 64
- *   06 ACT what arg:2  -> what, 0 done; 1 REROLL 2 TUNE 3 the parts before 4 sound arg 5 PLAY 6 how 7 save to U arg 8 silence
- *   07 NAMES           -> every sound's name 0
+ *   05 STATE           -> slot, playing, which pattern, sag, tuned, seed (5 x 7 bits), then a voice: on, level, heat, cents + 64
+ *   06 ACT what arg:2  -> what, 0 done; 1 REROLL 2 TUNE 3 the parts before 4 sound arg 5 PLAY 6 pattern arg 7 save to U arg 8 silence
+ *   07 NAMES [from:2]  -> from:2, then every sound's name 0 from there, as many as fit
  *   08 BOARD           -> star, shield, x:2 y:2 a part
  *   09 SET BOARD, as 08's answer -> as 08, and BOARD is CUSTOM
  *   0A MESH            -> a voice: near two, their bleed two, supply + 64, hum; then heat 6 x 6, pull 6 x 6
  *   0B CHIP degrees + 64  (the emulator's stand-in for the sensor)
  *   0C TEXT i:2        -> i:2, its value as the screen writes it 0
- *   0D LOAD [1: start the peak and LATE again] -> load, peak, voices, cores, why the second stopped, late:2, gaps:2, MHz:2, stack:2
+ *   0D LOAD [1: start the peak and LATE again] -> load, peak, voices, cores, why the second stopped, late:2, gaps:2, MHz:2, stack:2,
+ *                         battery % (127 not known), 1 on USB power, notes a pattern has begun:2
  *   0E WHERE           -> page, which, of how many, saving, large print, octave + 64, lit buttons:2, lit keys (4 x 7 bits), the four
  *                         knobs' parameters (7F none), "page"
  *   0F PRESS down buttons:2  -> the same (bits, plat.h's B_; let go by itself after 6 s)
  *   10 TURN knob clicks + 64 -> the same (plat.h's EN_)
  *   11 NOTE note velocity (0: let go) -> the same
  *   12 SCREEN          -> what the screen says, in words
+ *   13 ABOUT sound     -> a built-in sound's line about itself 0
  *   7F                 -> not understood
- * HELLO's proto is 2 since 0D .. 12; 06's save (7) takes a name after arg. */
+ * HELLO's proto is 3 since the patterns (their settings follow the sound's in 02, 03, 04, 0C); 06's save (7) takes a name after arg. */
 #define LY_MAX 440u
 static uint8_t ly[LY_MAX + 8u];
 static uint32_t ly_n;
@@ -55,14 +57,16 @@ static void w_screen(void)               /* the same things in the same order as
         wt(", VOICES "), wn(lossy_active(&eng)), wt(", LATE "), wn(late - ui.late0), wt(", GAPS "), wn(plat_xruns()), wt(". ");
     }
     if (!ui.zoom && now < ui.big_until && ui.touched != NIL)
-        value_text(ui.touched, eng.p[ui.touched], t), wt(LOSSY_PARAM[ui.touched].label), wt(" "), wt(t), wt(". ");
+        value_text(ui.touched, val(ui.touched), t), wt(ctl(ui.touched)->label), wt(" "), wt(t), wt(". ");
     else
         for (k = 0; k < 4u; k++)
             if (PAGE[ui.page].id[k] != NIL)
-                value_text(PAGE[ui.page].id[k], eng.p[PAGE[ui.page].id[k]], t), wt("K"), wn(k + 1u), wt(" "),
-                wt(LOSSY_PARAM[PAGE[ui.page].id[k]].label), wt(" "), wt(t), wt(". ");
+                value_text(PAGE[ui.page].id[k], val(PAGE[ui.page].id[k]), t), wt("K"), wn(k + 1u), wt(" "),
+                wt(ctl(PAGE[ui.page].id[k])->label), wt(" "), wt(t), wt(". ");
     if (!ui.zoom)
         wt(help_line(now));
+    if (battery() >= 0)
+        wt(plat_battery() == 4 ? " USB POWER." : " BATTERY "), plat_battery() == 4 ? (void)0 : (wn((uint32_t)battery()), wt("%."));
 }
 static uint32_t r2(const uint8_t *p) { return (uint32_t)p[0] << 7 | p[1]; }
 static int32_t q7(float x) { return (int32_t)(fm_clampf(x, 0.0f, 1.0f) * 127.0f + 0.5f); }
@@ -85,30 +89,30 @@ int app_sysex(const uint8_t *p, uint32_t n)
     ly[4] = (uint8_t)(cmd | 0x40u);
     ly_n = 5;
     switch (cmd) {
-    case 1: w1(2), w2(LP_N), w1((int32_t)NSOUNDS), w1((int32_t)NUSER), ws(APP_VERSION); break;
+    case 1: w1(3), w2(NCTL), w1((int32_t)NSOUNDS), w1((int32_t)NUSER), ws(APP_VERSION); break;
     case 2:
-        if (n < 2u || r2(p) >= LP_N)
+        if (n < 2u || r2(p) >= NCTL)
             goto no;
         i = r2(p);
-        w2(i), w2((uint32_t)(LOSSY_PARAM[i].lo + 8192)), w2((uint32_t)(LOSSY_PARAM[i].hi + 8192)), w2((uint32_t)(LOSSY_PARAM[i].def + 8192));
-        ws(LOSSY_PARAM[i].key), ws(LOSSY_PARAM[i].label), ws(LOSSY_PARAM[i].what), ws(LOSSY_PARAM[i].choices ? LOSSY_PARAM[i].choices : "");
+        w2(i), w2((uint32_t)(ctl(i)->lo + 8192)), w2((uint32_t)(ctl(i)->hi + 8192)), w2((uint32_t)(ctl(i)->def + 8192));
+        ws(ctl(i)->key), ws(ctl(i)->label), ws(ctl(i)->what), ws(ctl(i)->choices ? ctl(i)->choices : "");
         break;
     case 3:
-        for (i = 0; i < LP_N; i++)
-            w2((uint32_t)(eng.p[i] + 8192));
+        for (i = 0; i < NCTL; i++)
+            w2((uint32_t)(val(i) + 8192));
         break;
     case 4:
         for (; n >= 4u; p += 4, n -= 4u) {
             i = r2(p);
-            if (i >= LP_N)
+            if (i >= NCTL)
                 goto no;
             param(i, (int32_t)r2(p + 2) - 8192);
-            w2(i), w2((uint32_t)(eng.p[i] + 8192));
+            w2(i), w2((uint32_t)(val(i) + 8192));
         }
         ui.redraw = 1;
         break;
     case 5:
-        w1(set.slot), w1(playing), w1(set.how), w1(q7(eng.sag * 0.8f)), w1(q7(eng.tuned));
+        w1(set.slot), w1(gen.want != 0), w1(gen_p[GEN_MODE]), w1(q7(eng.sag * 0.8f)), w1(q7(eng.tuned));
         for (i = 0; i < 5u; i++)
             w1((int32_t)(set.seed >> (28u - 7u * i) & 127u));
         for (i = 0; i < LOSSY_VOICES; i++) {
@@ -125,7 +129,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
         else if (what == 3u) reroll(old_seed);
         else if (what == 4u && arg < NSLOTS) load(arg);
         else if (what == 5u) toggle_play();
-        else if (what == 6u) playing = 0, set.how = (uint8_t)(arg % 3u);
+        else if (what == 6u) param(G(GEN_MODE), (int32_t)arg);
         else if (what == 7u && arg < NUSER) {
             char nm[16];
             copy_name(nm, is_empty() ? "MY SOUND" : name);
@@ -143,7 +147,9 @@ int app_sysex(const uint8_t *p, uint32_t n)
         break;
     }
     case 7:
-        for (i = 0; i < NSLOTS; i++)
+        i = n >= 2u ? r2(p) : 0u;
+        w2(i);
+        for (; i < NSLOTS && ly_n < LY_MAX - 17u; i++)
             ws(slot_name(i));
         break;
     case 8: w_board(); break;
@@ -172,9 +178,9 @@ int app_sysex(const uint8_t *p, uint32_t n)
         break;
     case 12: {
         char t[24];
-        if (n < 2u || r2(p) >= LP_N)
+        if (n < 2u || r2(p) >= NCTL)
             goto no;
-        value_text(r2(p), eng.p[r2(p)], t);
+        value_text(r2(p), val(r2(p)), t);
         w2(r2(p)), ws(t);
         break;
     }
@@ -184,6 +190,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
         w1((int32_t)plat_cpu_pct()), w1((int32_t)ui.peak), w1((int32_t)lossy_active(&eng)), w1(two_cores && plat_cpu2_on() ? 2 : 1), w1(plat_cpu2_gave_up());
         w2(late - ui.late0 < 16383u ? late - ui.late0 : 16383u), w2(plat_xruns() < 16383u ? plat_xruns() : 16383u);
         w2(plat_cpu_khz() / 1000u), w2(plat_cpu2_stack());
+        w1(battery() < 0 ? 127 : battery()), w1(plat_battery() == 4), w2(gen.notes & 16383u);
         break;
     case 14:
         i = page_of(ui.page, &u);
@@ -210,10 +217,11 @@ int app_sysex(const uint8_t *p, uint32_t n)
     case 17:
         if (n < 2u)
             goto no;
-        lossy_post_note(&eng, p[0], p[1]);
+        note_in(p[0], p[1]);
         w1(p[0]), w1(p[1]);
         break;
     case 18: w_screen(); break;
+    case 19: ws(n && p[0] < NSOUNDS ? SOUNDS[p[0]].about : ""); break;
     case 11: lossy_chip_heat(&eng, n ? (float)p[0] - 64.0f : 0.0f); break;
     default:
     no:

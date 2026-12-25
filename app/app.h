@@ -7,16 +7,17 @@
 #define APP_NAME "AE FM1"                /* plain letters: USB, the crash screen, the screen reader. The screen's own titles join the A and E */
 #define APP_SPLASH                       /* the start screen, with that letter */
 #ifndef APP_VERSION
-#define APP_VERSION "0.5-dev"
+#define APP_VERSION "0.6-dev"
 #endif
 #define APP_SPLASH_RGB RGB(255, 157, 77)
 #define APP_BLOCK 128u                   /* 2.9 ms: four control steps */
 #define APP_OVERLOAD
+#define APP_BATTERY_RAW                  /* the battery's reading, for its picture */
 #define APP_CPU_KHZ                      /* the clock, for the LOAD page */
 #define APP_SYSEX                        /* the controls and the board over USB (remote.inc) */
 
-enum { OBJ_USER, OBJ_SETTINGS, OBJ_PANEL, OBJ_NOBJ };
-#define APP_STORE_MAP {0xD0000u, 0xD2000u, 0xDC000u}
+enum { OBJ_USER, OBJ_SETTINGS, OBJ_PANEL, OBJ_GEN, OBJ_NOBJ };
+#define APP_STORE_MAP {0xD0000u, 0xD2000u, 0xDC000u, 0xD4000u}
 
 void app_init(void);
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12);

@@ -352,13 +352,19 @@ All 50 checks pass on a computer, also under memory and undefined-behavior check
 3. ~~fm1-base app and emulator, first cut.~~ Done: pages for every control, 14 sounds and 12 places, PLAY, large print, spoken text, a USB protocol.
 4. Finish the app after the listening round: themes, naming sounds, MIDI clock, backup.
 5. Installer page: **made** (`tools/make_installer.py`). Its package was written to a simulated flash by felucca-bsp's own update loader, a power cut included; never to a real FM-1.
-6. FM-1 tests, **begun**. First run, 25 December 2026, version 0.3-dev, STRESS TEST for a minute: peak load 55%, both cores running, no late blocks, no gaps, 360 MHz, 520 of the second core's 2,816 stack bytes used. PLAY was on NOTE BY NOTE, so three or four voices sounded, not six. From instruction counts, six should add little: the first core, with two voices and the effects, is the busier one. **Next:** the same with six held (PLAY on the LOAD page now does that), then noise, both flash chips, both screen types.
+6. FM-1 tests, **begun**. First run, 25 December 2026, version 0.3-dev, STRESS TEST for a minute: peak load 55%, both cores running, no late blocks, no gaps, 360 MHz, 520 of the second core's 2,816 stack bytes used. PLAY was on NOTE BY NOTE, so three or four voices sounded, not six. From instruction counts, six should add little: the first core, with two voices and the effects, is the busier one. Second run, 0.4-dev, six voices held: 56% steady, **57% peak**. The first core sets it, so more voices on the second would cost little until it catches up. **Next:** noise, both flash chips, both screen types.
 7. MCP server: **made** (`tools/ae-fm1-mcp`), with a check for pages, knobs, controls, octave lights, stuck notes, sounds and load. The firmware tells it the load, lights, page and screen words, and takes presses and turns (messages 0D to 12, version 0.5). In simulation it passes, and it caught six faults put in on purpose. Its first run found a real one: "SIX TIRED VOICES" was a letter too long for the screen, and is now SIX OLD VOICES. Not yet used with a real FM-1.
-8. Later: Controls tab, backup and guide.
+8. Patterns, battery and explaining sounds: **made**, version 0.6-dev, not yet run on an FM-1.
+   - **Patterns** (`app/dsp/ae_gen.c`, from FM 101's): ARP, CHORDS, EUCLID, TURING, HOLD, replacing PLAY's three hidden ways. GATE goes to 300%, so an arpeggio's voices overlap and disturb each other. Kept apart from the sounds, and written once all is quiet.
+   - **Battery** at the top right, as on Subtract 101, with one warning at 10%.
+   - **Every macro says from what to what**, and its bar names both ends.
+   - **Sounds:** 10 that each show one quirk, 9 after familiar kinds of synth, and a line about each on HOME. `tests/quirks.mjs` measures that each of the ten does what its line says.
+   - **HUM reaches the sound itself now.** Before, it only moved pitch and level, 50 dB down, where nobody could hear it.
+9. Later: Controls tab, backup, guide, MIDI clock. An idea to try: let the real battery's level be the supply behind RAIL.
 
 ## 11. Still open
 
-- Whether HUM is fun or just annoying.
+- Whether HUM, now that it can be heard, is fun or just annoying.
 - What a divide costs on the FM-1.
 - Whether full PROXIMITY locks oscillators too readily.
 - Whether the drag-and-drop board earns its place.

@@ -9,7 +9,7 @@
 // The messages: ae.mjs and app/remote.inc. After FM 101's tools/fm101-mcp (MPL-2.0, same author).
 import { createInterface } from 'node:readline';
 import { readFileSync } from 'node:fs';
-import { AE, BUTTONS, KNOBS, HOW } from './ae.mjs';
+import { AE, BUTTONS, KNOBS } from './ae.mjs';
 
 const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 const simAt = process.argv.indexOf('--sim');
@@ -44,7 +44,7 @@ async function fm1() {
     let link = null;
     try { link = make(); const a = await new AE(link).open(); a.names_ = await a.names(); ae = a; return; } catch (e) { if (!/did not answer/.test(e.message) || !why) why = e.message; link?.close(); }
   }
-  throw new Error(links.length ? `An FM-1 is there, but Æ FM1 didn't answer (${why}). It needs Æ FM1 0.5 or later. On Windows only one program at a time can use its MIDI port, so close the installer page.`
+  throw new Error(links.length ? `An FM-1 is there, but Æ FM1 didn't answer (${why}). It needs Æ FM1 0.6 or later. On Windows only one program at a time can use its MIDI port, so close the installer page.`
     : 'No FM-1 running Æ FM1 found on USB. Is it plugged in and switched on?');
 }
 
@@ -72,9 +72,10 @@ const loadText = l => `Load ${l.now}% now, ${l.peak}% at its peak. ${l.cores ===
 async function status() {
   const st = await ae.state(), w = await ae.where(), l = await ae.load();
   return [`Æ FM1 ${ae.version}${sim() ? ' (the firmware in the emulator, not an FM-1)' : ''}.`,
-    `Sound: ${ae.names_[st.slot]}.`,
+    `Sound: ${ae.names_[st.slot]}.${st.slot < ae.factory ? ` ${await ae.about(st.slot)}` : ''}`,
     `Page: ${w.name}${w.of > 1 ? ` ${w.at}/${w.of}` : ''}${w.saving ? ', with a save waiting' : ''}${w.large ? ', in large print' : ''}. Octave ${w.octave > 0 ? '+' : ''}${w.octave}. Buttons lit: ${w.lights.join(', ')}.`,
-    `PLAY is ${st.playing ? 'playing' : 'stopped'}, set to ${HOW[st.how]}.`, loadText(l)].join('\n');
+    `PLAY is ${st.playing ? 'playing' : 'stopped'}: ${reads(ae.control('pattern.play'))} at ${ae.get('pattern.tempo')} BPM.`,
+    l.battery === null ? '' : l.usb ? 'On USB power.' : `Battery ${l.battery}%.`, loadText(l)].filter(Boolean).join('\n');
 }
 
 /* ---- hands ---- */
@@ -113,7 +114,6 @@ async function keep() {
     await ae.silence(); await ae.sound(st.slot);
     await ae.set(ae.controls.map((c, i) => [c, vals[i]]));
     if (ae.control('board.layout').choices[vals[ae.control('board.layout').i]] === 'CUSTOM') await ae.setBoard(board);
-    await ae.how(st.how);
     for (let k = 0; k < 5; k++) { const o = (await ae.where()).octave; if (o === w.octave) break; await press(o < w.octave ? 'OCT+' : 'OCT-'); }
     await press('HOME'); await ae.read();
     const off = ae.controls.filter((c, i) => ae.values[i] !== vals[i]).map(c => c.key), now = await ae.board();
@@ -124,15 +124,17 @@ async function keep() {
 const kept = f => async (args, say) => { const back = await keep(); let r, after; try { r = await f(args, say); } finally { after = await back(); } return { bad: r.bad, text: `${r.text} ${after}` }; };
 
 const WALK = { HOME: ['AE FM1'], EDIT: ['OSCILLATORS', 'OSCILLATORS', 'OSCILLATORS'], ENV: ['FILTER', 'FILTER', 'FILTER ENVELOPE', 'AMP ENVELOPE'], LFO: ['LFO'],
-  SEQ: ['VOICES', 'VOICES'], FX: ['CHORUS AND DELAY', 'REVERB'], GLO: ['THE BOARD', 'SUPPLY AND DRIFT', 'LOAD'] };
+  SEQ: ['VOICES', 'VOICES'], FX: ['CHORUS AND DELAY', 'REVERB'], GLO: ['THE BOARD', 'SUPPLY AND DRIFT', 'LOAD'], ARP: ['ARPEGGIO', 'CHORDS', 'EUCLID', 'TURING', 'HOLD'] };
+const FIRST = { ARP: 'pattern.play' };                                     /* (opens where it was left) */
 const checkPages = kept(async (_, say) => {
   const bad = [];
   let n = 0;
   for (const [b, names] of Object.entries(WALK)) {
     await press(b === 'HOME' ? 'EDIT' : 'HOME');
+    if (FIRST[b]) await ae.set([[FIRST[b], 0]]);
     for (let i = 0; i <= names.length; i++) {                              /* (one more: round to the first) */
       const at = i % names.length;
-      say?.(n, 24, `${b} ${at + 1}`);
+      say?.(n, 30, `${b} ${at + 1}`);
       await press(b);
       const w = await ae.where(), t = await ae.screen(), name = `${b}, page ${at + 1}`;
       n++;
@@ -184,6 +186,7 @@ const checkKnobs = kept(async (_, say) => {
       if ((await ae.read()).some((v, x) => v !== was[x])) bad.push(`${w.name} ${w.at}/${w.of}: K${k + 1} has no name on the screen but moved something`);
     }
   }
+  await press('HOME');
   await turnOne('PRESETS', ae.control('board.layout'), 'PRESETS');
   await turnOne('ALGORITHM', ae.control('voice.order'), 'ALGORITHM');
   const s0 = (await ae.state()).slot, way = s0 + 1 < ae.factory ? 1 : -1;
@@ -257,17 +260,17 @@ const checkNotes = kept(async () => {
     for (const n of [55, 52, 48]) await ae.note(n, 0);
     if (!await quiet()) bad.push(`${m}: a voice was left sounding`);
   }
-  /* PLAY, each way, starts and stops */
-  await press('HOME'); await ae.set([['voice.play', 0]]);
-  for (const [i, h] of HOW.entries()) {
-    await ae.how(i); await press('PLAY'); await wait(900);
+  /* PLAY, each pattern, starts and stops */
+  await press('HOME'); await ae.set([['voice.play', 0], ['amp_env.sustain', 100]]);
+  for (const [i, h] of ae.control('pattern.play').choices.entries()) {
+    await ae.set([['pattern.play', i]]); await press('PLAY'); await wait(900);
     if (!(await ae.state()).playing || !(await ae.where()).lights.includes('PLAY')) bad.push(`PLAY, ${h}: it did not start, or its button isn't lit`);
     if (!(await ae.load()).voices) bad.push(`PLAY, ${h}: no voice sounds`);
     await press('PLAY');
     if ((await ae.state()).playing) bad.push(`PLAY, ${h}: it did not stop`);
     if (!await quiet()) bad.push(`PLAY, ${h}: a voice was left sounding`);
   }
-  return { bad, text: 'Ten notes held at once, 60 quick ones, three keys in each voice mode, and PLAY started and stopped each way: the voices counted, and none left sounding.' };
+  return { bad, text: 'Ten notes held at once, 60 quick ones, three keys in each voice mode, and PLAY started and stopped on each pattern: the voices counted, and none left sounding.' };
 });
 
 const checkLights = kept(async () => {
@@ -288,6 +291,30 @@ const checkLights = kept(async () => {
   if (!(await ae.where()).keys.includes(7)) bad.push('middle C sounds, but its key isn\'t lit');
   await ae.note(60, 0);
   return { bad, text: 'The octave taken from -2 to +2: OCT- lit below middle C, OCT+ above, neither at it. And middle C\'s key lights when it sounds.' };
+});
+
+/* the patterns, timed by the notes they begin, over the time the FM-1 itself says went by here */
+const checkPatterns = kept(async (_, say) => {
+  const bad = [], seen = [];
+  const PLANS = [['ARP', { 'arp.rate': 3, 'arp.order': 0, 'arp.octaves': 0, 'arp.gate': 8 }, 4], ['CHORDS', { 'chords.progression': 0, 'chords.rhythm': 2, 'chords.voicing': 0 }, 3],
+    ['EUCLID', { 'euclid.steps': 8, 'euclid.hits': 4, 'euclid.rotate': 0, 'euclid.rate': 3 }, 2], ['TURING', { 'turing.rate': 1 }, 2]];
+  await press('HOME');
+  await ae.set([['voice.play', 0]]);
+  await sound([60], 100);                                                  /* one key: EUCLID plays the chord held */
+  let k = 0;
+  for (const [name, set, beat] of PLANS) for (const bpm of [120, 180]) {
+    say?.(k++, 8, `${name} at ${bpm}`);
+    await ae.set([['pattern.play', valueOf(ae.control('pattern.play'), name)], ['pattern.tempo', bpm], ...Object.entries(set)]);
+    await press('PLAY'); await wait(300);
+    const t0 = sim() ? sim().ms : performance.now(), n0 = (await ae.load()).notes;
+    await wait(5000);
+    const n1 = (await ae.load()).notes, s = ((sim() ? sim().ms : performance.now()) - t0) / 1000, n = (n1 - n0 + 16384) % 16384, want = s * bpm / 60 * beat;
+    if (Math.abs(n - want) > beat * 0.6 + 1) bad.push(`${name} at ${bpm} BPM: ${n} notes in ${s.toFixed(1)} s, expected about ${want.toFixed(0)}`);
+    if (bpm === 120) seen.push(`${name} ${n}`);
+    await press('PLAY');
+    if (!await quiet(12000)) bad.push(`${name}: a voice was left sounding after it stopped`);
+  }
+  return { bad, text: `ARP, CHORDS, EUCLID and TURING each timed over 5 seconds at 120 and 180 BPM, and stopped (notes begun at 120: ${seen.join(', ')}).` };
 });
 
 const checkLoad = kept(async ({ seconds = 30 }, say) => {
@@ -317,7 +344,7 @@ const checkLoad = kept(async ({ seconds = 30 }, say) => {
 });
 
 const report = f => async (args, say) => { const { text, bad } = await f(args, say); return `${text}\n${verdict(bad)}`; };
-const CHECKS = [['Pages', checkPages], ['Knobs', checkKnobs], ['Controls', checkControls], ['Lights', checkLights], ['Notes', checkNotes], ['Sounds', checkSounds], ['Load', checkLoad]];
+const CHECKS = [['Pages', checkPages], ['Knobs', checkKnobs], ['Controls', checkControls], ['Lights', checkLights], ['Notes', checkNotes], ['Patterns', checkPatterns], ['Sounds', checkSounds], ['Load', checkLoad]];
 async function checkEverything(args, say) {
   const all = [], out = [`Æ FM1 ${ae.version}${sim() ? ', in the emulator' : ', on an FM-1'}.`];
   for (const [name, f] of CHECKS) {
@@ -348,9 +375,9 @@ const TOOLS = [
       for (const [i, [c, v]] of l.entries()) out.push(`${c.key} is now ${await ae.text(c)}${got[i] === Math.round(v) ? '' : ' (it goes no further)'}`);
       return out.join('\n');
     } },
-  { name: 'list_sounds', title: 'The sounds', read: true, description: 'Every place a sound can be: F01 onwards are built in, U01 to U12 are the person\'s.', props: {}, async run() { ae.names_ = await ae.names(); return ae.names_.join('\n'); } },
+  { name: 'list_sounds', title: 'The sounds', read: true, description: 'Every place a sound can be, and what each built-in one is or shows: F01 onwards are built in, U01 to U12 are the person\'s.', props: {}, async run() { ae.names_ = await ae.names(); const out = []; for (const [i, n] of ae.names_.entries()) { const a = await ae.about(i); out.push(a ? `${n}: ${a}` : n); } return out.join('\n'); } },
   { name: 'load_sound', title: 'Load a sound', description: 'Loads a sound by place (F02, U01) or name. Unsaved changes to the one playing are lost, so ask first if the person has been changing it.', props: { sound: { type: 'string' } }, need: ['sound'],
-    async run({ sound }) { const i = slotOf(sound); await ae.sound(i); await wait(60); return `Loaded ${ae.names_[i]}.`; } },
+    async run({ sound }) { const i = slotOf(sound); await ae.sound(i); await wait(60); return `Loaded ${ae.names_[i]}.${i < ae.factory ? ` ${await ae.about(i)}` : ''}`; } },
   { name: 'save_sound', title: 'Save the sound', destroy: true, description: 'Saves the sound to U01 to U12, over what is there. Only when the person asked for it, and to the place they chose.',
     props: { slot: { type: 'string', description: 'U01 to U12' }, name: { type: 'string', maxLength: 15 } }, need: ['slot'],
     async run({ slot, name = '' }) {
@@ -361,7 +388,7 @@ const TOOLS = [
   { name: 'play_notes', title: 'Play notes', description: 'Plays notes together for a while (MIDI numbers, 60 is middle C), then lets go. You can\'t hear them: ask what the person heard.',
     props: { notes: { type: 'array', minItems: 1, maxItems: 10, items: { type: 'integer', minimum: 0, maximum: 127 } }, seconds: { type: 'number', minimum: 0.05, maximum: 10 }, velocity: { type: 'integer', minimum: 1, maximum: 127 } }, need: ['notes'],
     async run({ notes, seconds = 1, velocity = 100 }) { const r = await sound(notes, seconds * 1000, velocity); return `Played ${notes.join(', ')} for ${seconds} s on ${r.most} voices.${r.rms_db === undefined ? '' : ` Measured: ${r.rms_db} dB, peak ${r.peak_db} dB.`}`; } },
-  { name: 'press_button', title: 'Press a button', description: `Presses a button as a finger would. with: another held down meanwhile (SEL + PLAY: how PLAY plays; SEL + REC: new parts). SAVE twice saves over a sound: use save_sound, and only if asked. Buttons: ${BUTTONS.join(', ')}.`,
+  { name: 'press_button', title: 'Press a button', description: `Presses a button as a finger would. with: another held down meanwhile (SEL + PLAY, tapped in time: the tempo; SEL + REC: new parts). PLAY starts the pattern ARP showed last. SAVE twice saves over a sound: use save_sound, and only if asked. Buttons: ${BUTTONS.join(', ')}.`,
     props: { button: { type: 'string', enum: BUTTONS }, with: { type: 'string', enum: BUTTONS }, hold_ms: { type: 'integer', minimum: 20, maximum: 5000 } }, need: ['button'],
     async run({ button, with: held, hold_ms = 80 }) { if (button === 'SAVE' && (await ae.where()).saving) throw new Error('A second SAVE writes over a sound: use save_sound, with the place the person chose.'); await press(button, { ms: hold_ms, held }); return `${held ? `${held} + ` : ''}${button} pressed. The screen: ${await ae.screen()}`; } },
   { name: 'turn_knob', title: 'Turn a knob', description: `Turns a knob by clicks, + is clockwise. Knobs: ${KNOBS.join(', ')} (K1 to K4 are the four under the screen).`,
@@ -373,6 +400,7 @@ const TOOLS = [
   { name: 'check_controls', title: 'Check the controls', description: `Sets every control to both ends, its middle and past each end, and checks that it takes each and stops. ${BACK}`, props: {}, run: report(checkControls) },
   { name: 'check_lights', title: 'Check the octave lights', description: `Goes from octave -2 to +2 and checks which octave button is lit at each. ${BACK}`, props: {}, run: report(checkLights) },
   { name: 'check_notes', title: 'Check for stuck notes', description: `Too many notes at once, quick ones, each voice mode, and PLAY each way: counts voices and checks that none is left sounding. ${BACK}`, props: {}, run: report(checkNotes) },
+  { name: 'check_patterns', title: 'Check the patterns\' timing', description: `Starts the arpeggiator, chords, Euclid and Turing and counts their notes against the tempo. ${BACK}`, props: {}, run: report(checkPatterns) },
   { name: 'check_sounds', title: 'Check the built-in sounds', description: `Plays a chord on every built-in sound. ${BACK}`, props: { seconds: { type: 'number', minimum: 0.2, maximum: 4 } }, run: report(checkSounds) },
   { name: 'check_load', title: 'Check the load', description: `Holds six notes on STRESS TEST and watches the load, late blocks, audio gaps and both cores. ${BACK}`, props: { seconds: { type: 'integer', minimum: 3, maximum: 300 } }, run: report(checkLoad) },
   { name: 'check_everything', title: 'Check everything', description: `Every check, one after another. ${BACK} A few minutes on an FM-1: tell the person before you start, and if it is moved to the background, wait for its result rather than starting it again.`, props: {}, run: checkEverything },
@@ -382,7 +410,7 @@ const toolList = () => TOOLS.map(t => ({ name: t.name, title: t.title, descripti
   annotations: { title: t.title, readOnlyHint: !!t.read, destructiveHint: !!t.destroy, openWorldHint: false } }));
 
 /* ---- JSON-RPC ---- */
-const INSTRUCTIONS = `Æ FM1 is an analog-behaving subtractive synth on an M-VAVE FM-1, plugged in over USB. Six voices sit on a circuit board you can crowd: CONDITION is how worn the parts are, RAIL how weak the supply, BIAS how hard it is pushed, PROXIMITY how much the voices disturb each other. The idea comes from an article by Mark Barton.
+const INSTRUCTIONS = `Æ FM1 is an analog-behaving subtractive synth on an M-VAVE FM-1, plugged in over USB. Six voices sit on a circuit board you can crowd: CONDITION is how worn the parts are, RAIL how weak the supply, BIAS how hard it is pushed, PROXIMITY how much the voices disturb each other. The idea comes from an article by Mark Barton. PLAY starts a pattern: an arpeggio, a chord progression, a Euclidean rhythm, a Turing machine, or the last chord held (pattern.play). Several built-in sounds each show one analog quirk, and list_sounds says what to turn to hear it go: good for explaining what the synth does.
 You can work it with the person (controls, buttons, knobs, notes, sounds) and test it: check_everything runs every check, and each check_ tool runs one. The checks play out loud and take a while, so say so first. They put everything back and save nothing. They can't hear or see the FM-1: they read what the firmware says about itself, so ask the person what they hear, and to look at the lights and the screen. Never save a sound unless they ask.`;
 const out = m => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n');
 let chain = Promise.resolve();

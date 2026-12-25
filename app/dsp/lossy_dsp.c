@@ -61,10 +61,10 @@ const lossy_param_t LOSSY_PARAM[LP_N] = {
     [LP_REV_SIZE] = N("reverb.size", "ROOM SIZE", "", 0, 127, 70),
     [LP_REV_MIX] = N("reverb.mix", "REVERB", "The one clean thing here.", 0, 127, 0),
     [LP_LEVEL] = N("patch.level", "LEVEL", "", 0, 127, 100),
-    [LP_CONDITION] = N("macro.condition", "CONDITION", "Factory mint to thrift shop.", 0, 127, 40),
-    [LP_RAIL] = N("macro.rail", "RAIL", "A weak supply: chords pull each other down.", 0, 127, 0),
-    [LP_BIAS] = N("macro.bias", "BIAS", "Clean to bruised.", 0, 127, 20),
-    [LP_PROXIMITY] = N("macro.proximity", "PROXIMITY", "How much the parts on the board disturb each other.", 0, 127, 0),
+    [LP_CONDITION] = N("macro.condition", "CONDITION", "Factory mint to thrift shop: every voice wanders its own way.", 0, 127, 40),
+    [LP_RAIL] = N("macro.rail", "RAIL", "Firm to starved: the more you play, the more it all sags.", 0, 127, 0),
+    [LP_BIAS] = N("macro.bias", "BIAS", "Clean to bruised: warm at first, then thick, then torn.", 0, 127, 20),
+    [LP_PROXIMITY] = N("macro.proximity", "PROXIMITY", "Roomy to crowded: voices leak into the ones beside them.", 0, 127, 0),
     [LP_BOARD] = C("board.layout", "BOARD", "Where the parts sit.", "VOICE CARDS|ONE BIG BOARD|CRAMPED|HOT CORNER|CUSTOM",
                    LBD_N, LBD_BIG),
     [LP_RAIL_MODE] = C("rail.supply", "SUPPLY", "12 V clips sooner and sags more.", "15 V|12 V", 2, LR_15V),
@@ -833,6 +833,8 @@ void lossy_finish(lossy_t *e, const float *a, const float *b, float *l, float *r
 {
     const float pole = 1.0f - 2.0f * PI_F * 10.0f / e->sr;        /* the coupling capacitor: 10 Hz */
     float x1 = e->dc_x, y1 = e->dc_y, gain = e->lev, dl, pk = e->level * 0.98f, floor;
+    float ph = e->hum_ph, hum0, dhum;
+    const float hinc = (e->p[LP_HUM] == 1 ? 100.0f : 120.0f) / e->sr;
     float want = square(unit(e, LP_CONDITION)) * 5e-4f;           /* one noise floor for them all, -66 dBFS at worst */
     uint32_t i, s = e->rng;
     if (lossy_active(e)) {
@@ -844,6 +846,14 @@ void lossy_finish(lossy_t *e, const float *a, const float *b, float *l, float *r
             e->floor = fm_maxf(0.0f, e->floor - e->step_s * 5e-4f);
     }
     floor = e->floor * (1.0f / 2147483648.0f);
+    {                                    /* ripple in the sound itself, more as the supply is worked; gone with the noise */
+        const float to = e->p[LP_HUM] && e->quiet_s <= 2.0f ? 0.002f + 0.03f * e->sag + 0.012f * unit(e, LP_PROXIMITY) : 0.0f;
+        hum0 = e->hum_lv;
+        e->hum_lv += (to - e->hum_lv) * (e->step_s / 0.05f);
+        if (to <= 0.0f && e->hum_lv < 1e-6f)
+            e->hum_lv = 0.0f;
+        dhum = (e->hum_lv - hum0) * (1.0f / (float)LOSSY_STEP);
+    }
     for (i = 0; i < LOSSY_STEP; i++)
         l[i] = a[i] + b[i];
     if (e->bus_k > 0.01f || e->bus_k0 > 0.01f) {   /* the shared stage: chords bend as one, so their notes make new ones between them */
@@ -863,6 +873,14 @@ void lossy_finish(lossy_t *e, const float *a, const float *b, float *l, float *r
     e->bus_k0 = e->bus_k;
     e->bus_b0 = e->bus_b;
     e->bus_m0 = e->bus_m;
+    if (hum0 > 0.0f || dhum > 0.0f)
+        for (i = 0; i < LOSSY_STEP; i++) {       /* the shape left on a capacitor: a hump, twice a mains cycle */
+            l[i] += hum0 * (4.0f * ph * (1.0f - ph) - 0.6666667f);
+            hum0 += dhum;
+            ph += hinc;
+            if (ph >= 1.0f)
+                ph -= 1.0f;
+        }
     for (i = 0; i < LOSSY_STEP; i++) {
         float x = l[i], y;
         s = s * 1664525u + 1013904223u;

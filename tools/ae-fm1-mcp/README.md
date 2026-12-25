@@ -1,7 +1,7 @@
 # Æ FM1's assistant
 
 An MCP server that works Æ FM1 over USB and tests it. `tools/make_mcpb.sh` packs it as `site/AE-FM1.mcpb`, a Claude
-desktop extension. It needs Æ FM1 0.5 or later.
+desktop extension. It needs Æ FM1 0.6 or later.
 
     npm ci && node server.mjs                                # the FM-1 on USB
     node server.mjs --sim ../../app/build/emu/app.wasm       # the firmware itself, no FM-1

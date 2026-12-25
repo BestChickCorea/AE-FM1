@@ -2,10 +2,12 @@
 /* AE FM1 on fm1-base: the panel, the screen, the sounds, what is saved. A first cut, to play the engine with.
  * EDIT oscillators, ENV filter then its envelope then the amp's, LFO, SEQ voices, FX effects, GLO the board and the
  * second page, HOME the four macros over a picture of the board. The four knobs are what the screen says.
- * SELECT the sound, PRESETS the board, ALGORITHM poly, mono, unison. PLAY plays by itself (SEL + PLAY: how).
+ * SELECT the sound, PRESETS the board, ALGORITHM which voice a note takes. ARP the patterns, PLAY starts the one shown last
+ * (SEL + PLAY, tapped: the tempo).
  * REC tunes the voices, SEL + REC fits new parts (REROLL). SAVE, SELECT a place, SAVE. GLO held: large print. */
 #include "fastmath.h"
 #include "lossy_dsp.h"
+#include "ae_gen.h"
 #include "sounds.inc"
 #include "ae_glyph.h"
 
@@ -27,8 +29,11 @@ typedef struct {
     uint32_t magic, seed;
     uint8_t slot;
     int8_t octave;
-    uint8_t how, nsounds;                /* nsounds: the built-in sounds there were, so slot stays yours (0: 12) */
+    uint8_t was_how, nsounds;                /* nsounds: the built-in sounds there were, so slot stays yours (0: 12) */
 } settings_t;
+
+#define GEN_MAGIC 0x31474541u            /* "AEG1" */
+typedef struct { uint32_t magic; uint8_t n, p[GEN_NP], rsv[1]; } gen_kept_t;      /* what PLAY plays, kept by itself */
 
 static PLAT_POOL lossy_fxmem_t fxmem;
 static PLAT_POOL lossy_t eng;
@@ -40,64 +45,19 @@ static lossy_board_t board;              /* as it is now, ready-made or your own
 static int two_cores;
 
 /* ------------------------------------------------------------------ audio --- */
-/* PLAY: your last chord by itself. how 0: note by note; 1: the chord, again and again; 2: held */
-static volatile uint8_t playing, chord_n;
-static volatile uint8_t chord[6];
-static uint32_t play_t, play_i;
-static int32_t play_on[6];
-static uint32_t play_on_n;
-static volatile uint8_t testing;         /* PLAY on the LOAD page: six notes held, whatever PLAY is set to */
-static const uint8_t SIX[6] = {45, 57, 60, 64, 67, 72};
-static void play_off(void)
+/* What PLAY plays runs in the render (dsp/ae_gen.h). Notes from the keys and from a computer wait here for it, so only
+ * the render ever touches the pattern */
+static gen_t gen;
+static uint8_t gen_p[GEN_NP];
+#define NQ 64u
+static volatile uint8_t nq_note[NQ], nq_vel[NQ];
+static volatile uint32_t nq_w, nq_r;
+static void note_in(int32_t note, int32_t vel)       /* the main loop's */
 {
-    uint32_t i;
-    for (i = 0; i < play_on_n; i++)
-        lossy_note_off(&eng, play_on[i]);
-    play_on_n = 0;
-}
-static void play_note(int32_t n)
-{
-    lossy_note_on(&eng, n, 100);
-    if (play_on_n < 6u)
-        play_on[play_on_n++] = n;
-}
-static void play_step(void)              /* once a control step */
-{
-    static uint8_t was;
-    const uint32_t how = testing ? 2u : set.how, beat = how == 1u ? 1378u : 276u;       /* a second; a fifth */
-    uint32_t i, n = testing ? 6u : chord_n;
-    if (!playing || !n) {
-        if (was)
-            play_off(), was = 0, play_t = 0;
+    if (nq_w - nq_r >= NQ)
         return;
-    }
-    if (!was)
-        was = 1, play_t = 0, play_i = 0;
-    if (how == 2u) {
-        if (!play_t)
-            for (i = 0; i < n; i++)
-                play_note(testing ? SIX[i] : chord[i]);
-        play_t = 1;
-        return;
-    }
-    if (play_t == beat * 7u / 10u && how == 1u)
-        play_off();
-    if (play_t++ % beat == 0u) {
-        if (how == 1u) {
-            play_t = 1;
-            for (i = 0; i < n; i++)
-                play_note(chord[i]);
-        } else {                         /* three sound at a time, so the voices have neighbours */
-            const uint32_t up = 2u * n > 2u ? 2u * n - 2u : 1u, k = play_i++ % up;
-            if (play_on_n >= 3u) {
-                lossy_note_off(&eng, play_on[0]);
-                for (i = 1; i < play_on_n; i++)
-                    play_on[i - 1u] = play_on[i];
-                play_on_n--;
-            }
-            play_note(chord[k < n ? k : up - k]);
-        }
-    }
+    nq_note[nq_w % NQ] = (uint8_t)(note & 127), nq_vel[nq_w % NQ] = (uint8_t)(vel & 127);
+    nq_w = nq_w + 1u;
 }
 
 static float mix_b[LOSSY_STEP];
@@ -113,15 +73,21 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     while (plat_midi_in(&pkt, &port)) {
         const uint32_t st = pkt >> 8 & 0xF0u, d1 = pkt >> 16 & 0x7Fu, d2 = pkt >> 24 & 0x7Fu;
         if (st == 0x90u && d2)
-            lossy_note_on(&eng, (int32_t)d1, (int32_t)d2);
+            gen_note(&gen, &eng, gen_p, (int32_t)d1, (int32_t)d2);
         else if (st == 0x80u || st == 0x90u)
-            lossy_note_off(&eng, (int32_t)d1);
-        else if (st == 0xB0u && (d1 == 120u || d1 == 123u))
+            gen_note(&gen, &eng, gen_p, (int32_t)d1, 0);
+        else if (st == 0xB0u && (d1 == 120u || d1 == 123u)) {
+            gen.down[0] = gen.down[1] = gen.down[2] = gen.down[3] = 0;
             lossy_all_off(&eng);
+        }
+    }
+    while (nq_r != nq_w) {
+        gen_note(&gen, &eng, gen_p, nq_note[nq_r % NQ], nq_vel[nq_r % NQ]);
+        nq_r = nq_r + 1u;
     }
     for (at = 0; at + LOSSY_STEP <= n; at += LOSSY_STEP) {
         int handed;
-        play_step();
+        gen_step(&gen, &eng, gen_p, LOSSY_STEP);
         lossy_control(&eng);
         handed = two_cores && plat_cpu2_run(cpu1_job, 0);
         PLAT_FAR(lossy_voices)(&eng, 0, LOSSY_SPLIT, a);
@@ -145,11 +111,11 @@ void app_overload(void)
     at = eng.clock;
     late++;
     if (n >= 8u)
-        playing = 0, lossy_all_off(&eng), eng.shed = 1, n = 0;
+        gen.want = 0, lossy_all_off(&eng), eng.shed = 1, n = 0;
     else if (n & 1u)
         eng.shed = 1;
 }
-void app_panic(void) { playing = 0; lossy_all_off(&eng); }
+void app_panic(void) { gen.want = 0; gen.down[0] = gen.down[1] = gen.down[2] = gen.down[3] = 0; lossy_all_off(&eng); }
 
 /* ----------------------------------------------------------------- sounds --- */
 static void copy_name(char *to, const char *from)
@@ -165,8 +131,19 @@ static void set_board(const lossy_board_t *b)
     board = *b;
     lossy_set_board(&eng, b);
 }
+/* every control, the sound's and then the pattern's, by one number */
+#define NCTL (LP_N + GEN_NP)
+static uint32_t gen_dirty;               /* when a pattern's setting changed, to keep it once all is quiet */
+static const lossy_param_t *ctl(uint32_t id) { return id < LP_N ? &LOSSY_PARAM[id] : &GEN_PARAM[id - LP_N]; }
+static int32_t val(uint32_t id) { return id < LP_N ? eng.p[id] : gen_p[id - LP_N]; }
 static void param(uint32_t id, int32_t v)
 {
+    if (id >= LP_N) {
+        v = clamp(v, ctl(id)->lo, ctl(id)->hi);
+        if (v != gen_p[id - LP_N])
+            gen_p[id - LP_N] = (uint8_t)v, gen_dirty = plat_ms() | 1u;
+        return;
+    }
     lossy_set_param(&eng, id, v);
     if (id == LP_BOARD && eng.p[id] < (int16_t)LOSSY_BOARDS)
         board = LOSSY_BOARD[eng.p[id]];
@@ -229,7 +206,7 @@ static int save_to(uint32_t u, const char *nm)
 void app_init(void)
 {
     if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || set.magic != MAGIC || set.slot >= NSLOTS
-        || set.octave < -2 || set.octave > 2 || set.how > 2u) {
+        || set.octave < -2 || set.octave > 2) {
         const int id = plat_dev_id();
         memset(&set, 0, sizeof set);
         set.magic = MAGIC;
@@ -250,13 +227,17 @@ void app_init(void)
     old_seed = set.seed;
     lossy_init(&eng, &fxmem, SR, set.seed);
     load(set.slot);
-    chord[0] = 45, chord[1] = 57, chord[2] = 60, chord[3] = 64, chord[4] = 67, chord[5] = 72;
-    chord_n = 6;
+    gen_init(&gen, gen_p);
+    {
+        gen_kept_t k;
+        if (plat_store_load(OBJ_GEN, &k, sizeof k) == (int)sizeof k && k.magic == GEN_MAGIC && k.n == GEN_NP && gen_valid(k.p))
+            memcpy(gen_p, k.p, sizeof gen_p);
+    }
     two_cores = plat_cpu2_set(1) == 0;
 }
 
 /* --------------------------------------------------------------------- UI --- */
-enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, NPAGES };
+enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, PG_ARP, PG_CHORDS, PG_EUCLID, PG_TURING, PG_HOLD, NPAGES };
 #define NIL 0xFFu
 static const struct { const char *name; uint8_t btn, id[4]; const char *what; } PAGE[NPAGES] = {
     [PG_HOME] = {"AE FM1", B_HOME, {LP_CONDITION, LP_RAIL, LP_BIAS, LP_PROXIMITY}, "How worn, how starved, how bruised, how crowded."},
@@ -274,6 +255,12 @@ static const struct { const char *name; uint8_t btn, id[4]; const char *what; } 
     [PG_FX2] = {"REVERB", B_FX, {LP_REV_SIZE, LP_REV_MIX, NIL, NIL}, "FX again: chorus and delay."},
     [PG_BOARD] = {"THE BOARD", B_GLO, {LP_BOARD, LP_PROXIMITY, LP_VOICE_ORDER, LP_CHIP_HEAT}, "Where the parts sit. GLO again: the supply."},
     [PG_SUPPLY] = {"SUPPLY AND DRIFT", B_GLO, {LP_RAIL_MODE, LP_HUM, LP_DRIFT_MODE, LP_RAIL}, "GLO again: the load."},
+#define G(k) (LP_N + (k))
+    [PG_ARP] = {"ARPEGGIO", B_ARP, {G(GA_PAT), G(GA_RATE), G(GA_OCT), G(GA_GATE)}, "PLAY starts it. Hold a chord. ALGORITHM is the tempo."},
+    [PG_CHORDS] = {"CHORDS", B_ARP, {G(GC_PROG), G(GC_VOICE), G(GC_RHY), G(GC_KEY)}, "PLAY starts it. A key sets the key. ALGORITHM is the tempo."},
+    [PG_EUCLID] = {"EUCLID", B_ARP, {G(GE_STEPS), G(GE_HITS), G(GE_ROT), G(GE_RATE)}, "PLAY starts it. Hold a chord. ALGORITHM is the tempo."},
+    [PG_TURING] = {"TURING", B_ARP, {G(GT_LEN), G(GT_CHANGE), G(GT_RANGE), G(GT_RATE)}, "PLAY starts it. A key moves it. ALGORITHM is the tempo."},
+    [PG_HOLD] = {"HOLD", B_ARP, {NIL, NIL, NIL, NIL}, "PLAY holds your last chord, so both hands are free for the knobs."},
     [PG_LOAD] = {"LOAD", B_GLO, {NIL, NIL, NIL, NIL}, "Pick STRESS TEST, then PLAY: here it holds six notes. REC restarts the peak."},
 };
 /* a button's pages: which this is, of how many */
@@ -289,7 +276,6 @@ static int slow_filter(void)             /* a quick amp attack, hidden by the fi
 {
     return eng.p[LP_AMP_A] < 16 && eng.p[LP_FLT_A] > 24 && eng.p[LP_ENV_AMT] > 6 && eng.p[LP_CUTOFF] < 100;
 }
-static const char *const HOW[3] = {"NOTE BY NOTE", "CHORDS", "HELD"};
 #define BIG_MS 1500u
 #define HOLD_MS 350u
 static struct {
@@ -327,7 +313,7 @@ static void num(int32_t v, char *t)
 }
 static void value_text(uint32_t id, int32_t v, char *t)       /* 24 bytes */
 {
-    const char *c = LOSSY_PARAM[id].choices;
+    const char *c = ctl(id)->choices;
     uint32_t n = 0;
     if (id == LP_WAVE1 || id == LP_WAVE2) {      /* a named wave, or how far between two */
         static const char *const W[4] = {"SINE", "TRI", "SAW", "PULSE"};
@@ -343,7 +329,10 @@ static void value_text(uint32_t id, int32_t v, char *t)       /* 24 bytes */
         return;
     }
     if (!c) {
-        num(v, t);
+        if (id >= LP_N)
+            gen_text(id - LP_N, v, t);
+        else
+            num(v, t);
         return;
     }
     for (; v > 0 && *c; c++)
@@ -375,15 +364,20 @@ static void say_page(void)
         cat(t, " "), num((int32_t)at, v), cat(t, v), cat(t, " OF "), num((int32_t)of, v), cat(t, v);
     for (k = 0; k < 4u; k++)
         if (PAGE[ui.page].id[k] != NIL && length(t) < 60u) {
-            value_text(PAGE[ui.page].id[k], eng.p[PAGE[ui.page].id[k]], v);
-            cat(t, ". "), cat(t, LOSSY_PARAM[PAGE[ui.page].id[k]].label), cat(t, " "), cat(t, v);
+            value_text(PAGE[ui.page].id[k], val(PAGE[ui.page].id[k]), v);
+            cat(t, ". "), cat(t, ctl(PAGE[ui.page].id[k])->label), cat(t, " "), cat(t, v);
         }
     ann_say(t, 0, ANN_NOW);
 }
-static void go(uint32_t pg) { ui.page = (uint8_t)pg; ui.touched = NIL; ui.big_until = 0; ui.redraw = 1; say_page(); }
+static void go(uint32_t pg)
+{
+    if (pg >= PG_ARP && pg <= PG_HOLD)   /* the page shown is what PLAY plays */
+        param(G(GEN_MODE), (int32_t)(pg - PG_ARP));
+    ui.page = (uint8_t)pg; ui.touched = NIL; ui.big_until = 0; ui.redraw = 1; say_page();
+}
 static void turn(uint32_t id, int32_t d)
 {
-    const lossy_param_t *q = &LOSSY_PARAM[id];
+    const lossy_param_t *q = ctl(id);
     char t[60] = "", v[24];
     static uint32_t last;
     const uint32_t now = plat_ms();
@@ -400,11 +394,11 @@ static void turn(uint32_t id, int32_t d)
             if ((eng.p[id] < AT[i] && eng.p[id] + d >= AT[i]) || (eng.p[id] > AT[i] && eng.p[id] + d <= AT[i]))
                 d = AT[i] - eng.p[id], rest = now + 220u;
     }
-    param(id, clamp(eng.p[id] + d, q->lo, hi));
+    param(id, clamp(val(id) + d, q->lo, hi));
     ui.touched = (uint8_t)id;
     ui.big_until = now + BIG_MS;
     ui.redraw = 1;
-    value_text(id, eng.p[id], v);
+    value_text(id, val(id), v);
     cat(t, q->label), cat(t, " "), cat(t, v);
     ann_later(t, 0, 120u, now);
 }
@@ -425,9 +419,24 @@ static void reroll(uint32_t seed)
 
 static void toggle_play(void)
 {
-    if (!playing)
-        testing = ui.page == PG_LOAD;
-    playing = !playing;
+    gen.want = gen.want ? 0u : ui.page == PG_LOAD ? 2u : 1u;
+}
+static void tap(void)                    /* SEL + PLAY, in time: the tempo, from the last taps */
+{
+    static uint32_t at[4], n;
+    const uint32_t now = plat_ms();
+    uint32_t bpm = 0;
+    char t[16];
+    if (n && now - at[(n - 1u) & 3u] > 1600u)
+        n = 0;                           /* (a new count) */
+    at[n++ & 3u] = now;
+    if (n > 1u) {
+        const uint32_t k = n < 4u ? n : 4u, first = at[(n - k) & 3u];
+        bpm = (60000u * (k - 1u) + (now - first) / 2u) / (now - first ? now - first : 1u);
+        param(G(GEN_TEMPO), (int32_t)bpm);
+    }
+    gen_text(GEN_TEMPO, gen_p[GEN_TEMPO], t);
+    app_say(t, bpm ? "KEEP TAPPING" : "TAP AGAIN, IN TIME");
 }
 static int32_t clicks(uint32_t e)        /* the hand's, and the computer's */
 {
@@ -438,7 +447,7 @@ static int32_t clicks(uint32_t e)        /* the hand's, and the computer's */
 static void press(uint32_t b, int sh)
 {
     uint32_t i, first = NPAGES;
-    char t[8];
+    char t[8], t2[24];
     switch (b) {
     case B_SEL: return;
     case B_OCTDN: case B_OCTUP:
@@ -448,12 +457,11 @@ static void press(uint32_t b, int sh)
         return;
     case B_PLAY:
         if (sh) {
-            playing = 0;
-            set.how = (uint8_t)((set.how + 1u) % 3u);
-            app_say("PLAY", HOW[set.how]);
+            tap();
         } else {
             toggle_play();
-            app_say(playing ? "PLAYING" : "STOPPED", !playing ? "" : testing ? "SIX NOTES HELD" : HOW[set.how]);
+            value_text(G(GEN_MODE), gen_p[GEN_MODE], t2);
+            app_say(gen.want ? "PLAYING" : "STOPPED", !gen.want ? "" : gen.want == 2u ? "SIX NOTES HELD" : t2);
         }
         return;
     case B_REC:
@@ -488,11 +496,6 @@ static void press(uint32_t b, int sh)
             app_say(save_to(ui.to, is_empty() ? "MY SOUND" : name) ? "SAVED" : "NOT SAVED", name);
         }
         return;
-    case B_ARP:
-        param(LP_PLAY, (eng.p[LP_PLAY] + 1) % 3);
-        lossy_all_off(&eng);
-        ui.touched = LP_PLAY, ui.big_until = plat_ms() + BIG_MS, ui.redraw = 1;
-        return;
     default:
         if (ui.saving) {
             ui.saving = 0;
@@ -508,8 +511,8 @@ static void press(uint32_t b, int sh)
                 return;
             }
         }
-        if (first < NPAGES)
-            go(first);
+        if (first < NPAGES)              /* (ARP: the pattern shown last) */
+            go(first == PG_ARP && PAGE[ui.page].btn != B_ARP ? (uint32_t)PG_ARP + gen_p[GEN_MODE] : first);
     }
 }
 
@@ -517,24 +520,18 @@ static void input(void)
 {
     const uint32_t now = plat_ms(), keys = plat_keys(), btn = plat_buttons() | (now < ui.vbtn_until ? ui.vbtn : 0u);
     const int sh = btn >> B_SEL & 1u;
-    uint32_t k, n = 0;
+    uint32_t k;
     int32_t d;
     for (k = 0; k < NKEYS; k++) {
         const uint32_t bit = 1u << k;
         if ((keys & bit) && !(ui.keys & bit)) {
             ui.held[k] = (int8_t)clamp(53 + (int32_t)k + 12 * set.octave, 0, 127);
-            lossy_post_note(&eng, ui.held[k], 100);
+            note_in(ui.held[k], 100);
             plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)ui.held[k] << 16 | 100u << 24, TO_USB);
         } else if (!(keys & bit) && (ui.keys & bit)) {
-            lossy_post_note(&eng, ui.held[k], 0);
+            note_in(ui.held[k], 0);
             plat_midi_send(0x08u | 0x80u << 8 | (uint32_t)ui.held[k] << 16, TO_USB);
         }
-    }
-    if (keys & ~ui.keys) {               /* PLAY's chord: the keys held now */
-        for (k = 0; k < NKEYS && n < 6u; k++)
-            if (keys >> k & 1u)
-                chord[n++] = (uint8_t)ui.held[k];
-        chord_n = (uint8_t)n;
     }
     ui.keys = keys;
     for (k = 0; k < NB; k++) {
@@ -566,7 +563,7 @@ static void input(void)
     if ((d = clicks(EN_PRESET)))
         turn(LP_BOARD, d);
     if ((d = clicks(EN_ALGO)))
-        turn(LP_VOICE_ORDER, d);
+        turn(ui.page >= PG_ARP && ui.page <= PG_HOLD ? G(GEN_TEMPO) : LP_VOICE_ORDER, d);
     {
         uint32_t lit = 1u << PAGE[ui.page].btn, on = 0, i;
         lit |= ui.saving ? 1u << B_SAVE : 0u;
@@ -577,7 +574,7 @@ static void input(void)
                 on |= q >= 0 && q < NKEYS ? 1u << q : 0u;
             }
         plat_glow(1);
-        ui.lit = lit | (playing ? 1u << B_PLAY : 0u), ui.on = on | keys;
+        ui.lit = lit | (gen.want ? 1u << B_PLAY : 0u), ui.on = on | keys;
         plat_leds(ui.lit | btn, ui.on);
     }
 }
@@ -593,16 +590,18 @@ int app_expect(const char *what, int *got)
     if (!strcmp(what, "page")) *got = ui.page;
     else if (!strcmp(what, "slot")) *got = set.slot;
     else if (!strcmp(what, "voices")) *got = (int)lossy_active(&eng);
-    else if (!strcmp(what, "playing")) *got = playing;
+    else if (!strcmp(what, "playing")) *got = gen.want != 0;
+    else if (!strcmp(what, "notes")) *got = (int)gen.notes;
+    else if (!strcmp(what, "wordy")) *got = too_wordy();
     else if (!strcmp(what, "octave")) *got = set.octave;
     else if (!strcmp(what, "seed")) *got = (int)(set.seed & 0xFFFFFFu);
     else if (!strcmp(what, "zoom")) *got = ui.zoom;
     else if (!strcmp(what, "tuned")) *got = eng.tuned > 0.9f;
     else if (!strcmp(what, "custom_x")) *got = board.at[0][0];
     else {
-        for (i = 0; i < LP_N; i++)       /* any parameter, by its key */
-            if (!strcmp(what, LOSSY_PARAM[i].key)) {
-                *got = eng.p[i];
+        for (i = 0; i < NCTL; i++)       /* any control, by its key */
+            if (!strcmp(what, ctl(i)->key)) {
+                *got = val(i);
                 return 1;
             }
         return 0;

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 // Æ FM1 from a computer: the messages (app/remote.inc). After FM 101's web/control/fm.js (MPL-2.0, same author).
 // A link is { send(bytes), onmessage }: send takes a whole SysEx, F0 .. F7; onmessage is called with each frame received.
-export const PROTO = 2;
+export const PROTO = 3;
 const HEAD = [0xF0, 0x7D, 0x4C, 0x59];
 export const BUTTONS = ['FX', 'SEL', 'ENV', 'LFO', 'EDIT', 'GLO', 'HOME', 'SAVE', 'ARP', 'SEQ', 'PLAY', 'REC', 'OCT-', 'OCT+'];
 export const KNOBS = ['SELECT', 'ALGORITHM', 'PRESETS', 'K1', 'K2', 'K3', 'K4'];
-export const HOW = ['NOTE BY NOTE', 'CHORDS', 'HELD'];
 const two = v => [(v >> 7) & 127, v & 127], num = (d, i) => (d[i] << 7) | d[i + 1];
 const str = d => String.fromCharCode(...d), strs = d => str(d).split('\0');
 
@@ -33,7 +32,7 @@ export class AE {
   async open(ms = 700) {
     const d = await this.ask(1, [], ms);
     this.version = strs(d.slice(5))[0]; this.factory = d[3]; this.slots = d[3] + d[4];
-    if (d[0] !== PROTO) throw new Error(`this FM-1 runs Æ FM1 ${this.version}, which can't be worked from here: it needs 0.5 or later`);
+    if (d[0] !== PROTO) throw new Error(`this FM-1 runs Æ FM1 ${this.version}, which can't be worked from here: this assistant needs one from 0.6 on, and the one that came with it`);
     this.controls = [];
     for (let i = 0, n = num(d, 1); i < n; i++) {
       const q = await this.ask(2, two(i)), s = strs(q.slice(8));
@@ -51,7 +50,7 @@ export class AE {
     const got = [];
     for (let at = 0; at < list.length; at += 40) {
       const part = list.slice(at, at + 40).map(([k, v]) => [this.control(k), v]);
-      const d = await this.ask(4, part.flatMap(([c, v]) => [...two(c.i), ...two(Math.round(v) + 8192)]));
+      const d = await this.ask(4, part.flatMap(([c, v]) => [...two(c.i), ...two(Math.max(0, Math.min(16383, Math.round(v) + 8192)))]));
       part.forEach(([c], n) => got.push(this.values[c.i] = num(d, 4 * n + 2) - 8192));
     }
     return got;
@@ -59,26 +58,30 @@ export class AE {
   async text(k) { return strs((await this.ask(12, two(this.control(k).i))).slice(2))[0]; }      // its value as the screen writes it
   async state() {
     const d = await this.ask(5);
-    return { slot: d[0], playing: !!d[1], how: d[2], seed: d.slice(5, 10).reduce((a, x) => a * 128 + x, 0),
+    return { slot: d[0], playing: !!d[1], pattern: d[2], seed: d.slice(5, 10).reduce((a, x) => a * 128 + x, 0),
       voices: Array.from({ length: 6 }, (_, v) => ({ on: !!d[10 + 4 * v], level: d[11 + 4 * v], heat: d[12 + 4 * v], cents: d[13 + 4 * v] - 64 })) };
   }
   async load(reset = 0) {
     const d = await this.ask(13, [reset]);
-    return { now: d[0], peak: d[1], voices: d[2], cores: d[3], gaveUp: d[4], late: num(d, 5), gaps: num(d, 7), mhz: num(d, 9), stack: num(d, 11) };
+    return { now: d[0], peak: d[1], voices: d[2], cores: d[3], gaveUp: d[4], late: num(d, 5), gaps: num(d, 7), mhz: num(d, 9), stack: num(d, 11), battery: d[13] === 127 ? null : d[13], usb: !!d[14], notes: num(d, 15) };
   }
   async where() {
     const d = await this.ask(14), lit = num(d, 6), keys = d.slice(8, 12).reduce((a, x) => a * 128 + x, 0);
     return { page: d[0], at: d[1], of: d[2], saving: !!d[3], large: !!d[4], octave: d[5] - 64, lights: BUTTONS.filter((_, i) => lit >> i & 1),
       keys: Array.from({ length: 27 }, (_, i) => i).filter(i => keys >> i & 1), knobs: d.slice(12, 16).map(i => (i === 127 ? null : this.controls[i])), name: strs(d.slice(16))[0] };
   }
-  async names() { return strs(await this.ask(7)).slice(0, this.slots).map((n, i) => `${this.tag(i)} ${n}`); }
+  async names() {
+    const out = [];
+    while (out.length < this.slots) { const got = strs((await this.ask(7, two(out.length))).slice(2)).slice(0, -1); if (!got.length) break; out.push(...got); }
+    return out.slice(0, this.slots).map((n, i) => `${this.tag(i)} ${n}`);
+  }
+  async about(i) { return i < this.factory ? strs(await this.ask(19, [i]))[0] : ''; }
   tag(i) { const u = i >= this.factory; return (u ? 'U' : 'F') + String(i - (u ? this.factory : 0) + 1).padStart(2, '0'); }
   async act(what, arg = 0, ...more) { const d = await this.ask(6, [what, ...two(arg), ...more], 4000); if (d[1]) throw new Error('The FM-1 didn\'t do that.'); }
   tune() { return this.act(2); }
   reroll() { return this.act(1); }
   partsBefore() { return this.act(3); }
   sound(slot) { return this.act(4, slot); }
-  how(n) { return this.act(6, n); }
   save(user, name = '') { return this.act(7, user, ...[...name.toUpperCase().slice(0, 15)].map(c => c.charCodeAt(0) & 127)); }
   silence() { return this.act(8); }
   board() { return this.ask(8); }
