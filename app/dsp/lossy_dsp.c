@@ -53,7 +53,7 @@ const lossy_param_t LOSSY_PARAM[LP_N] = {
     [LP_LFO_DEST] = C("lfo.destination", "LFO TO", "", "PITCH|CUTOFF|PULSE WIDTH|WAVES", 4, LD_PITCH),
     [LP_PLAY] = C("voice.play", "PLAY", "UNISON puts all six voices on one key.", "POLY|MONO|UNISON", 3, LM_POLY),
     [LP_GLIDE] = N("voice.glide", "GLIDE", "", 0, 127, 0),
-    [LP_VEL] = N("voice.velocity", "VELOCITY", "How much harder is louder.", 0, 127, 0),
+    [LP_VEL] = N("voice.velocity", "VELOCITY", "How much harder is louder. TOUCH, on GLO's last page, takes over from it.", 0, 127, 0),
     [LP_CHORUS] = C("chorus.mode", "CHORUS", "An old delay chip, wobbling.", "OFF|I|II", 3, 0),
     [LP_DLY_TIME] = N("delay.time", "DELAY TIME", "40 to 500 ms.", 0, 127, 80),
     [LP_DLY_FB] = N("delay.feedback", "FEEDBACK", "Each repeat is darker and thicker.", 0, 127, 50),
@@ -272,6 +272,14 @@ static float env_step(float lv, uint8_t *st, const lossy_env_t *c, int quarter)
 }
 
 static float square(float x) { return x * x; }
+/* how hard a note was hit, when e->touch: 100 is the sound as made (and what a pattern plays). Below it 22 dB and 1.7 octaves
+ * of brightness to the softest, above it 2 dB and 0.6: there is little room over a sound that already leans on its supply */
+static void struck(lossy_voice_t *v, int32_t vel)
+{
+    const float x = (float)(vel - 100) * (1.0f / 127.0f);
+    v->vel = !vel || vel == 100 ? 1.0f : fm_exp2f(x * (x < 0.0f ? 22.0f / 0.78f : 10.0f) * (1.0f / 6.02f));
+    v->bright = x * (x < 0.0f ? 1.7f / 0.78f : 3.0f);
+}
 static void voice_start(lossy_t *e, uint32_t i, int32_t note, int32_t vel, int glide)
 {
     lossy_voice_t *v = &e->v[i];
@@ -279,7 +287,9 @@ static void voice_start(lossy_t *e, uint32_t i, int32_t note, int32_t vel, int g
     v->note = (int8_t)note;
     v->gate = 1;
     v->age = e->clock;
-    v->vel = 1.0f - va + va * (float)vel * (1.0f / 127.0f);
+    v->vel = 1.0f - va + va * (float)vel * (1.0f / 127.0f), v->bright = 0.0f;
+    if (e->touch)
+        struck(v, vel);
     v->target = (float)note;
     v->pitch = glide && e->p[LP_GLIDE] ? e->last_pitch : (float)note;
     if (e->p[LP_START] && v->as == LE_IDLE && v->again <= 0.0f)
@@ -617,7 +627,7 @@ void lossy_control(lossy_t *e)
         k = res * (1.0f + cond * 0.18f * t->res);
         cb = 1.0f + comp * k;
         cut = base_oct + kt * (1.0f + cond * 0.06f * t->track) * (v->pitch - 60.0f) * (1.0f / 12.0f)
-              + cond * (0.17f * t->cut + 0.02f * e->dr_now[i * 2u + 1u]) - 0.05f * sag - 0.08f * warm - 0.09f * chip;
+              + cond * (0.17f * t->cut + 0.02f * e->dr_now[i * 2u + 1u]) - 0.05f * sag - 0.08f * warm - 0.09f * chip + v->bright;
         for (u = 0; u < v->parts; u++) {
             const float g = fm_tanf(PI_F * fm_clampf(fm_exp2f(cut + env_oct * fenv[u]), 16.0f, 0.42f * e->sr) / e->sr);
             v->gs[u] = g * sing_trim(k, g);

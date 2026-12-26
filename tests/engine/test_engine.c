@@ -429,6 +429,39 @@ static void t_chip(void)
     CHECK(fabs(e.chip_now) < 0.01, "warm again: back in tune (%.3f left)", e.chip_now);
 }
 
+static double hit(int vel, int touch, float *out)
+{
+    double p = 0; uint32_t i;
+    lossy_init(&e, &m, (float)SR, 5);
+    e.touch = (uint8_t)touch;
+    set(&e, LP_CONDITION, 0); set(&e, LP_CUTOFF, 70); set(&e, LP_AMP_A, 0); set(&e, LP_AMP_S, 127); set(&e, LP_BIAS, 0); set(&e, LP_RAIL, 0);
+    lossy_post_note(&e, 57, vel);
+    lossy_render(&e, l, r, SEC(1));
+    for (i = SR / 2; i < SEC(1); i++) p += (double)l[i] * l[i];
+    if (out) memcpy(out, l, SEC(1) * sizeof *l);
+    return 10 * log10(p / (SR / 2) + 1e-20);
+}
+static void t_touch(void)
+{
+    static float a[sizeof l / sizeof *l];
+    double soft, mid, hard;
+    int k; uint32_t i; float pk = 0;
+    puts("\nHow hard a key is hit");
+    hit(100, 0, a); mid = hit(100, 1, l2);
+    CHECK(!memcmp(a, l2, SEC(1) * sizeof *a), "velocity 100: the same samples with TOUCH as without");
+    hit(20, 0, l2);
+    CHECK(!memcmp(a, l2, SEC(1) * sizeof *a), "TOUCH off: velocity changes nothing, as before");
+    soft = hit(12, 1, 0), hard = hit(127, 1, 0);
+    CHECK(mid - soft > 15 && mid - soft < 34 && hard - mid > 1 && hard - mid < 6, "soft is %.1f dB under, hard %.1f over", mid - soft, hard - mid);
+    for (k = 20, soft = hit(8, 1, 0); k < 128; k += 12) { mid = hit(k, 1, 0); if (mid <= soft) break; soft = mid; }
+    CHECK(k >= 128, "every step harder is louder");
+    lossy_init(&e, &m, (float)SR, 5); e.touch = 1;
+    for (k = 0; k < 6; k++) lossy_post_note(&e, 45 + 5 * k, 127);
+    lossy_render(&e, l, r, SEC(2));
+    for (i = 0; i < SEC(2); i++) pk = fmaxf(pk, fmaxf(fabsf(l[i]), fabsf(r[i])));
+    CHECK(pk <= 1.0f && pk > 0.05f, "six notes at 127: the peak is %.2f of full scale", pk);
+}
+
 static double fund(int shape, int level)          /* the fundamental, and that shape's level */
 {
     plain(&e, &m, 3);
@@ -622,7 +655,7 @@ static void t_alias(void)
 
 int main(void)
 {
-    t_clean(); t_seed(); t_filter(); t_bias(); t_drift(); t_rail(); t_board(); t_chip(); t_waves(); t_attack(); t_hand(); t_play(); t_cores(); t_alias();
+    t_clean(); t_seed(); t_filter(); t_bias(); t_drift(); t_rail(); t_board(); t_chip(); t_waves(); t_attack(); t_hand(); t_touch(); t_play(); t_cores(); t_alias();
     printf("\n%d checks, %d failed\n", checks, bad);
     return bad != 0;
 }

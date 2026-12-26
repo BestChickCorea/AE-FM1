@@ -38,9 +38,11 @@ typedef struct {
     uint32_t magic, seed, old_seed;      /* old_seed: the parts before the last REROLL */
     uint8_t version, nsounds, slot;      /* nsounds: the built-in sounds there were, so slot stays yours */
     int8_t octave;
-    int8_t s[SET_NP];                    /* look.inc's */
+    int8_t s8[8];                        /* look.inc's: the first 8; the ninth is t9 (SET_V), so an older version still reads this */
     uint16_t warm;                       /* the chip's sensor once this FM-1 has warmed up, tenths; 0 not learned (chip_step) */
-    uint8_t rsv[6];
+    int8_t t9;
+    uint8_t soft[2], hard[2];            /* the player's touch, taught (touch_teach): the lower 20 keys, the top 7; 0 not */
+    uint8_t rsv[1];
 } settings_t;
 _Static_assert(sizeof(settings_t) == 32u && sizeof(patch_t) % 4u == 0u, "stored sizes: a change needs a new version");
 
@@ -51,7 +53,9 @@ static PLAT_POOL lossy_fxmem_t fxmem;
 static PLAT_POOL lossy_t eng;
 static PLAT_POOL patch_t user[NUSER];
 static settings_t set;
+#define SET_V(i) (*((i) < 8u ? &set.s8[i] : &set.t9))
 static int heat_stays(void);              /* screen.inc */
+static void touch_teach(void);
 static char name[16];
 static lossy_board_t board;              /* as it is now, ready-made or your own */
 static int two_cores;
@@ -223,23 +227,24 @@ static void screen_speed(void)
     if (at_boot == 0xFFFFFFFFu)
         at_boot = lcd_baud_run;
     lcd_sync();
-    lcd_baud_run = set.s[S_SCREEN] == 1 ? LCD_BAUD_NEWER : set.s[S_SCREEN] == 2 ? LCD_BAUD : at_boot;
+    lcd_baud_run = SET_V(S_SCREEN) == 1 ? LCD_BAUD_NEWER : SET_V(S_SCREEN) == 2 ? LCD_BAUD : at_boot;
     fm1_lcd_baud(lcd_baud_run);          /* (nothing is being sent) */
 #endif
 }
 
 static void setup_apply(void)
 {
-    midi_ch = (uint8_t)set.s[S_CH];
-    eng.tune = (float)set.s[S_TUNE] * 0.01f;
-    theme_set((uint32_t)set.s[S_THEME]);
+    midi_ch = (uint8_t)SET_V(S_CH);
+    eng.tune = (float)SET_V(S_TUNE) * 0.01f;
+    eng.touch = SET_V(S_TOUCH) != 0;
+    theme_set((uint32_t)SET_V(S_THEME));
 }
 
 /* every control by one number: the sound's, then the pattern's, then the FM-1's own */
 #define NCTL (LP_N + GEN_NP + SET_NP)
 #define S(k) (LP_N + GEN_NP + (k))
 static const lossy_param_t *ctl(uint32_t id) { return id < LP_N ? &LOSSY_PARAM[id] : id < S(0) ? &GEN_PARAM[id - LP_N] : &SET_PARAM[id - S(0)]; }
-static int32_t val(uint32_t id) { return id < LP_N ? eng.p[id] : id < S(0) ? gen_p[id - LP_N] : set.s[id - S(0)]; }
+static int32_t val(uint32_t id) { return id < LP_N ? eng.p[id] : id < S(0) ? gen_p[id - LP_N] : SET_V(id - S(0)); }
 static void param(uint32_t id, int32_t v)
 {
     if (id >= LP_N) {
@@ -250,7 +255,7 @@ static void param(uint32_t id, int32_t v)
             gen_p[id - LP_N] = (uint8_t)v;
             save_ask(OBJ_GEN);
         } else {
-            set.s[id - S(0)] = (int8_t)v;
+            SET_V(id - S(0)) = (int8_t)v;
             save_ask(OBJ_SETTINGS);
             setup_apply();
             if (id == S(S_SCREEN))
@@ -379,14 +384,14 @@ static void storage_load(void)
         set.slot = 1;
         set.nsounds = (uint8_t)NSOUNDS;
         for (i = 0; i < SET_NP; i++)
-            set.s[i] = (int8_t)SET_PARAM[i].def;
+            SET_V(i) = (int8_t)SET_PARAM[i].def;
         if (n == (int)sizeof k.v1 && k.v1.magic == MAGIC)           /* up to 0.6 */
             set.seed = set.old_seed = k.v1.seed, set.slot = k.v1.slot, set.octave = k.v1.octave, set.nsounds = k.v1.nsounds ? k.v1.nsounds : 12u;
     }
     set.magic = SET_MAGIC, set.version = 1;
     for (i = 0; i < SET_NP; i++)
-        if (set.s[i] < SET_PARAM[i].lo || set.s[i] > SET_PARAM[i].hi)
-            set.s[i] = (int8_t)SET_PARAM[i].def;
+        if (SET_V(i) < SET_PARAM[i].lo || SET_V(i) > SET_PARAM[i].hi)
+            SET_V(i) = (int8_t)SET_PARAM[i].def;
     if (set.octave < -2 || set.octave > 2)
         set.octave = 0;
     if (set.nsounds != NSOUNDS) {        /* more built-in sounds than when this was kept */
@@ -440,7 +445,7 @@ void app_backup_restored(void)
 }
 
 /* --------------------------------------------------------------------- UI --- */
-enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, PG_ARP, PG_CHORDS, PG_EUCLID, PG_TURING, PG_HOLD, PG_LOOK, PG_SETUP, NPAGES };
+enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, PG_ARP, PG_CHORDS, PG_EUCLID, PG_TURING, PG_HOLD, PG_LOOK, PG_SETUP, PG_TOUCH, NPAGES };
 #define NIL 0xFFu
 static const struct { const char *name; uint8_t btn, id[4]; const char *what; } PAGE[NPAGES] = {
     [PG_HOME] = {"AE FM1", B_HOME, {LP_CONDITION, LP_RAIL, LP_BIAS, LP_PROXIMITY}, "How worn, how starved, how bruised, how crowded."},
@@ -464,7 +469,8 @@ static const struct { const char *name; uint8_t btn, id[4]; const char *what; } 
     [PG_EUCLID] = {"EUCLID", B_ARP, {G(GE_STEPS), G(GE_HITS), G(GE_ROT), G(GE_RATE)}, "PLAY starts it. Hold a chord. ALGORITHM is the tempo."},
     [PG_TURING] = {"TURING", B_ARP, {G(GT_LEN), G(GT_CHANGE), G(GT_RANGE), G(GT_RATE)}, "PLAY starts it. A key moves it. ALGORITHM is the tempo."},
     [PG_LOOK] = {"SETTINGS", B_GLO, {S(S_THEME), S(S_LARGE), S(S_LOWMO), S(S_GLOW)}, "How the FM-1 looks. SEL + GLO comes straight here."},
-    [PG_SETUP] = {"SETTINGS", B_GLO, {S(S_TUNE), S(S_CH), S(S_SCREEN), S(S_HOLD)}, "Kept when you switch off. GLO again: the board."},
+    [PG_SETUP] = {"SETTINGS", B_GLO, {S(S_TUNE), S(S_CH), S(S_SCREEN), S(S_HOLD)}, "Kept when you switch off. GLO again: your touch."},
+    [PG_TOUCH] = {"TOUCH", B_GLO, {S(S_TOUCH), NIL, NIL, NIL}, "Louder and brighter the harder you press. REC: teach it your touch. GLO: the board."},
     [PG_HOLD] = {"HOLD", B_ARP, {NIL, NIL, NIL, NIL}, "PLAY holds your last chord, so both hands are free for the knobs."},
     [PG_LOAD] = {"LOAD", B_GLO, {NIL, NIL, NIL, NIL}, "Pick STRESS TEST, then PLAY: six notes held. REC restarts the peak. GLO: settings."},
 };
@@ -482,9 +488,10 @@ static int slow_filter(void)             /* a quick amp attack, hidden by the fi
     return eng.p[LP_AMP_A] < 16 && eng.p[LP_FLT_A] > 24 && eng.p[LP_ENV_AMT] > 6 && eng.p[LP_CUTOFF] < 100;
 }
 #define BIG_MS 1500u
-static uint32_t hold_ms(void) { return set.s[S_HOLD] == 0 ? 350u : set.s[S_HOLD] == 1 ? 600u : 1000u; }
+static uint32_t hold_ms(void) { return SET_V(S_HOLD) == 0 ? 350u : SET_V(S_HOLD) == 1 ? 600u : 1000u; }
 static struct {
     uint8_t page, redraw, saving, to, touched, glo_used, zoom;
+    uint8_t vel;                         /* the last key's, 0 none yet */
     uint32_t peak, late0;                /* the LOAD page's */
     uint32_t big_until, glo_at, keys, btn, msg_until, drawn;
     char msg[2][28], tag[4];
@@ -577,7 +584,7 @@ static void say_page(void)
         }
     ann_say(t, 0, ANN_NOW);
 }
-static int large(void) { return (set.s[S_LARGE] != 0) != (ui.zoom != 0); }      /* large print: the setting, or while GLO is held; both: the pictures */
+static int large(void) { return (SET_V(S_LARGE) != 0) != (ui.zoom != 0); }      /* large print: the setting, or while GLO is held; both: the pictures */
 static void go(uint32_t pg)
 {
     if (pg >= PG_ARP && pg <= PG_HOLD)   /* the page shown is what PLAY plays */
@@ -699,6 +706,10 @@ static void press(uint32_t b, int sh)
         }
         return;
     case B_REC:
+        if (ui.page == PG_TOUCH && !sh) {
+            touch_teach();
+            return;
+        }
         if (ui.page == PG_LOAD && !sh && !heat_stays()) {       /* (it says TUNE IT: then REC does) */
             ui.peak = 0, ui.late0 = late, ui.redraw = 1;
             return;
@@ -792,9 +803,111 @@ static void press(uint32_t b, int sh)
     }
 }
 
+/* TOUCH: how hard the keys are pressed (fm1-base's lib/touch.c, off CTL-1 and MONK-1). Its own scale is one for everyone, and
+ * ordinary playing takes up the middle third of it. So here it is only the ruler, set wider than anyone's hand and even
+ * along its length (on the lower 20 keys the log of the pill's resistance, on the top 7 the probe's rise); what counts is
+ * where the press lies between this player's soft and hard, as taught (REC on the TOUCH page), else between those of the 830
+ * presses the base's author measured. */
+static const uint8_t SOFT0[2] = {22, 45}, HARD0[2] = {70, 105};
+#define TEACH_N 8u
+#define TEACH_GAP 10                     /* the least between soft and hard, on the ruler */
+static struct { uint8_t on, n[2], v[2][2][TEACH_N], raw, row, last; } teach;     /* on: 1 soft, 2 hard; v[soft, hard][row] */
+static void touch_ruler(void)
+{
+    sn_cfg.d_floor = 430, sn_cfg.d_ceil = 1000, sn_cfg.d_curve = 100;
+    sn_cfg.t_lo = 18, sn_cfg.t_hi = 48, sn_cfg.t_curve = 100;
+    sense_cal_reset();
+}
+static int32_t soft_of(uint32_t row) { return set.hard[row] ? set.soft[row] : SOFT0[row]; }
+static int32_t hard_of(uint32_t row) { return set.hard[row] ? set.hard[row] : HARD0[row]; }
+static uint32_t touch_scaled(uint32_t raw, uint32_t row)      /* 12 at soft, 115 at hard, and a little beyond either */
+{
+    static const float BEND[4] = {1.0f, 0.65f, 1.0f, 1.5f};
+    const float x = ((float)raw - (float)soft_of(row)) / (float)(hard_of(row) - soft_of(row));
+    return (uint32_t)(1.0f + 126.0f * fm_powf(fm_clampf(0.09f + 0.82f * x, 0.0001f, 1.0f), BEND[SET_V(S_TOUCH) & 3]) + 0.5f);
+}
+static uint32_t middle(uint8_t *v, uint32_t n)        /* the median; v is put in order */
+{
+    uint32_t i, k;
+    for (i = 1; i < n; i++)
+        for (k = i; k && v[k] < v[k - 1u]; k--) {
+            const uint8_t t = v[k];
+            v[k] = v[k - 1u], v[k - 1u] = t;
+        }
+    return v[n / 2u];
+}
+static void touch_teach(void)            /* REC on the TOUCH page: 8 soft notes, then 8 hard; REC again leaves it as it was */
+{
+    if (teach.on) {
+        teach.on = 0;
+        app_say("AS IT WAS", "");
+        return;
+    }
+    if (!SET_V(S_TOUCH))
+        param(S(S_TOUCH), 2);
+    memset(&teach, 0, sizeof teach);
+    teach.on = 1;
+    app_say("PLAY SOFTLY", "8 NOTES, ONE BY ONE");
+}
+static void teach_done(void)
+{
+    uint32_t row, ok = 0;
+    teach.on = 0;
+    for (row = 0; row < 2u; row++) {     /* a row is learned if it had 3 of each */
+        const uint32_t ns = teach.last >> (row ? 4 : 0) & 15u, nh = teach.n[row];
+        uint32_t a, b;
+        if (ns < 3u || nh < 3u)
+            continue;
+        a = middle(teach.v[0][row], ns), b = middle(teach.v[1][row], nh);
+        if (b < a + TEACH_GAP)
+            continue;
+        set.soft[row] = (uint8_t)a, set.hard[row] = (uint8_t)b, ok = 1;
+    }
+    if (ok)
+        save_ask(OBJ_SETTINGS);
+    app_say(ok ? "LEARNED" : "TOO ALIKE", ok ? "YOUR SOFT AND HARD" : "REC: TRY AGAIN");
+}
+static uint32_t key_vel(uint32_t k)      /* key k has just gone down */
+{
+    const uint32_t row = !touch_sensed(k), raw = row ? touch_vel_contact(k) : touch_vel(k);
+    uint32_t v;
+    if (!touch_is_on() || !raw)
+        return 100u;                     /* off, or this press gave no reading */
+    v = touch_scaled(raw, row);
+    teach.raw = (uint8_t)raw, teach.row = (uint8_t)row, ui.vel = (uint8_t)v, ui.redraw = 1;
+    if (ui.page != PG_TOUCH)
+        teach.on = 0;                    /* (gone elsewhere: as it was) */
+    if (teach.on) {
+        const uint32_t hard = teach.on - 1u;
+        teach.v[hard][row][teach.n[row]++] = (uint8_t)raw;
+        if (teach.n[0] + teach.n[1] == TEACH_N) {
+            if (hard) {
+                teach_done();
+            } else {
+                teach.last = (uint8_t)(teach.n[0] | teach.n[1] << 4), teach.n[0] = teach.n[1] = 0, teach.on = 2;
+                app_say("NOW PLAY HARD", "THE SAME 8 NOTES");
+            }
+        }
+    }
+    return v;
+}
+static uint32_t keys_now(void)           /* the keys, however they are read. TOUCH changes hands only with none down */
+{
+    const int want = SET_V(S_TOUCH) != 0;
+    if (want != touch_is_on() && !plat_keys() && !ui.keys) {
+        touch_on(want);
+        if (want)
+            touch_ruler();
+    }
+    if (!touch_is_on())
+        return plat_keys();
+    touch_poll();
+    return touch_keys();
+}
+
 static void input(void)
 {
-    const uint32_t now = plat_ms(), keys = plat_keys(), btn = plat_buttons() | (now < ui.vbtn_until ? ui.vbtn : 0u);
+    const uint32_t now = plat_ms(), keys = keys_now(), btn = plat_buttons() | (now < ui.vbtn_until ? ui.vbtn : 0u);
     uint32_t k;
     int32_t d;
     int sh;
@@ -818,8 +931,9 @@ static void input(void)
         if ((keys & bit) && !(ui.keys & bit)) {
             ui.held[k] = (int8_t)clamp(53 + (int32_t)k + 12 * set.octave, 0, 127);
             ui.held_ch[k] = (uint8_t)chan;
-            note_in(ui.held[k], 100);
-            plat_midi_send(0x09u | (0x90u | chan) << 8 | (uint32_t)ui.held[k] << 16 | 100u << 24, TO_USB);
+            const uint32_t vel = key_vel(k);
+            note_in(ui.held[k], (int32_t)vel);
+            plat_midi_send(0x09u | (0x90u | chan) << 8 | (uint32_t)ui.held[k] << 16 | vel << 24, TO_USB);
         } else if (!(keys & bit) && (ui.keys & bit)) {
             note_in(ui.held[k], 0);
             plat_midi_send(0x08u | (0x80u | (uint32_t)ui.held_ch[k]) << 8 | (uint32_t)ui.held[k] << 16, TO_USB);
@@ -871,7 +985,7 @@ static void input(void)
         ui.lit = lit | (gen.want ? 1u << B_PLAY : 0u), ui.on = on | keys;
         if (!sv.dark_at) {
             const uint32_t b = ui.lit | btn, play = 1u << B_PLAY;
-            plat_lights((b & ~play) | (b & play ? LED_PLAY_GREEN : 0u), ui.on, (1u << NB) - 1u, 0, set.s[S_GLOW]);
+            plat_lights((b & ~play) | (b & play ? LED_PLAY_GREEN : 0u), ui.on, (1u << NB) - 1u, 0, SET_V(S_GLOW));
         }
     }
 }
@@ -890,11 +1004,16 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "playing")) *got = gen.want != 0;
     else if (!strcmp(what, "notes")) *got = (int)gen.notes;
     else if (!strcmp(what, "wordy")) *got = too_wordy();
-    else if (!strcmp(what, "faint")) *got = theme_fails(), theme_set((uint32_t)set.s[S_THEME]);
+    else if (!strcmp(what, "faint")) *got = theme_fails(), theme_set((uint32_t)SET_V(S_THEME));
     else if (!strcmp(what, "edited")) *got = edited();
     else if (!strcmp(what, "comparing")) *got = comparing;
     else if (!strcmp(what, "latched")) *got = ui.latch;
     else if (!strcmp(what, "unwritten")) *got = sv.want;
+    else if (!strcmp(what, "velocity")) *got = ui.vel;
+    else if (!strcmp(what, "soft")) *got = soft_of(0);
+    else if (!strcmp(what, "hard")) *got = hard_of(0);
+    else if (!strcmp(what, "taught")) *got = set.hard[0] != 0;
+    else if (!strcmp(what, "touch")) *got = touch_is_on();
     else if (!strcmp(what, "writes")) *got = (int)sv.done;
     else if (!strcmp(what, "octave")) *got = set.octave;
     else if (!strcmp(what, "seed")) *got = (int)(set.seed & 0xFFFFFFu);

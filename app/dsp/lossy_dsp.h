@@ -102,7 +102,7 @@ typedef struct {
     int8_t note;
     uint8_t gate, as, fs, live;          /* live: rendered this step */
     uint32_t age;
-    float vel, pitch, target, aenv, fenv;
+    float vel, bright, pitch, target, aenv, fenv;      /* bright: the cutoff's move for how hard it was hit, octaves */
     lossy_env_t ae, fe;
     float inc1, inc2, w1, w2, rw1, rw2, wsub, rwsub, pw1, m1, m2, msub, mnoise, dc;
     float k, in_gain, out_gain, bias, again, gain1, thump0, thump1, head, rhead;
@@ -124,6 +124,7 @@ typedef struct {
 } lossy_fx_t;
 
 typedef struct {
+    volatile uint8_t touch;              /* how hard a note is hit counts, for loudness and brightness, whatever LP_VEL */
     volatile float tune;                 /* the whole synth, in semitones */
     float sr, step_s;                    /* step_s: seconds in a step */
     volatile int16_t p[LP_N];

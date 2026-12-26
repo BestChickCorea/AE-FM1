@@ -1,0 +1,204 @@
+# TOUCH: how hard the keys are pressed. The simulator's keys give the readings an FM-1's would
+wait 2500
+expect touch 0
+tapkey 5 30
+wait 100
+expect velocity 0
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+expect page 23
+shot touch_off.png
+turn K1 2
+wait 1700
+expect touch 1
+expect taught 0
+key 5 down 46
+wait 120
+key 5 up
+wait 120
+shot touch.png
+# teach it: this player reads 30 to 50
+tap REC
+wait 1500
+key 3 down 28
+wait 120
+key 3 up
+wait 120
+key 4 down 29
+wait 120
+key 4 up
+wait 120
+key 5 down 30
+wait 120
+key 5 up
+wait 120
+key 6 down 31
+wait 120
+key 6 up
+wait 120
+shot teach.png
+key 7 down 28
+wait 120
+key 7 up
+wait 120
+key 8 down 29
+wait 120
+key 8 up
+wait 120
+key 9 down 30
+wait 120
+key 9 up
+wait 120
+key 10 down 31
+wait 120
+key 10 up
+wait 120
+wait 1500
+key 3 down 48
+wait 120
+key 3 up
+wait 120
+key 4 down 49
+wait 120
+key 4 up
+wait 120
+key 5 down 50
+wait 120
+key 5 up
+wait 120
+key 6 down 51
+wait 120
+key 6 up
+wait 120
+key 7 down 48
+wait 120
+key 7 up
+wait 120
+key 8 down 49
+wait 120
+key 8 up
+wait 120
+key 9 down 50
+wait 120
+key 9 up
+wait 120
+key 10 down 51
+wait 120
+key 10 up
+wait 120
+wait 1500
+expect taught 1
+expect soft 30
+expect hard 50
+key 8 down 50
+wait 120
+key 8 up
+wait 120
+shot touch_hard.png
+# too alike: what was taught stays
+tap REC
+wait 1500
+key 3 down 40
+wait 120
+key 3 up
+wait 120
+key 4 down 40
+wait 120
+key 4 up
+wait 120
+key 5 down 40
+wait 120
+key 5 up
+wait 120
+key 6 down 40
+wait 120
+key 6 up
+wait 120
+key 7 down 40
+wait 120
+key 7 up
+wait 120
+key 8 down 40
+wait 120
+key 8 up
+wait 120
+key 9 down 40
+wait 120
+key 9 up
+wait 120
+key 10 down 40
+wait 120
+key 10 up
+wait 120
+wait 1500
+key 3 down 40
+wait 120
+key 3 up
+wait 120
+key 4 down 40
+wait 120
+key 4 up
+wait 120
+key 5 down 40
+wait 120
+key 5 up
+wait 120
+key 6 down 40
+wait 120
+key 6 up
+wait 120
+key 7 down 40
+wait 120
+key 7 up
+wait 120
+key 8 down 40
+wait 120
+key 8 up
+wait 120
+key 9 down 40
+wait 120
+key 9 up
+wait 120
+key 10 down 40
+wait 120
+key 10 up
+wait 120
+wait 1500
+expect soft 30
+expect hard 50
+# stopped halfway: the same
+tap REC
+wait 1500
+key 4 down 20
+wait 120
+key 4 up
+wait 120
+tap REC
+wait 100
+expect hard 50
+# the top 7 keys, by the probe
+key 23 down 100
+wait 120
+key 23 up
+wait 120
+shot touch_top.png
+turn K1 -3
+wait 1700
+expect touch 0
+key 5 down
+wait 60
+expect voices 1
+key 5 up
+wait 4000
+expect voices 0
+expect wordy 0

@@ -319,7 +319,7 @@ static void v_gen(void)                  /* the pattern: what it plays, and wher
 {
     const uint8_t *p = gen_p;
     const uint32_t step = gen.step ? gen.step - 1u : 0u;
-    const int run = gen.want == 1u, still = set.s[S_LOWMO];
+    const int run = gen.want == 1u, still = SET_V(S_LOWMO);
     uint32_t i, n;
     char t[16];
     gen_text(GEN_TEMPO, p[GEN_TEMPO], t);
@@ -377,6 +377,27 @@ static void v_gen(void)                  /* the pattern: what it plays, and wher
     default: chord_text(34, 1);
     }
 }
+static void v_touch(void)                /* the last key, on this player's own scale */
+{
+    char t[24] = "", n[12];
+    const uint32_t row = teach.row;
+    if (teach.on) {
+        cv_text(10, 8, &FONT_L, teach.on == 1u ? "SOFTLY" : "HARD", C_WHITE);
+        num((int32_t)(teach.n[0] + teach.n[1]), t), cat(t, " OF 8"), cv_text(140, 16, &FONT_M, t, C_HI);
+        cv_text(10, 62, &FONT_S, "THE TOP 7 KEYS: TEACH THEM APART", C_GRAY);
+        cv_text(10, 80, &FONT_S, "REC: LEAVE IT AS IT WAS", C_GRAY);
+        return;
+    }
+    if (!SET_V(S_TOUCH)) {
+        cv_text(10, 8, &FONT_M, "EVERY NOTE THE SAME", C_WHITE);
+        return;
+    }
+    num(ui.vel, t), cv_text(10, 4, &FONT_L, ui.vel ? t : "PLAY", C_WHITE);
+    cv_text(110, 14, &FONT_S, ui.vel < 1u ? "A KEY" : ui.vel < 45u ? "SOFT" : ui.vel < 90u ? "MEDIUM" : "HARD", C_HI);
+    cv_rect(10, 46, 220, 12, C_LINE), cv_rect(11, 47, (int32_t)ui.vel * 218 / 127, 10, C_HI);
+    t[0] = 0, cat(t, set.hard[row] ? "YOUR SOFT " : "SOFT "), num(soft_of(row), n), cat(t, n), cat(t, "  HARD "), num(hard_of(row), n), cat(t, n), cat(t, "  THIS "), num(teach.raw, n), cat(t, n);
+    cv_text(10, 66, &FONT_XS, t, C_GRAY);
+}
 static void v_page(void)
 {
     switch (ui.page) {
@@ -386,6 +407,7 @@ static void v_page(void)
     case PG_AENV: v_env(LP_AMP_A); break;
     case PG_VOICE: case PG_VOICE2: case PG_LFO: case PG_SUPPLY: v_voices(); break;
     case PG_LOAD: v_load(); break;
+    case PG_TOUCH: v_touch(); break;
     case PG_ARP: case PG_CHORDS: case PG_EUCLID: case PG_TURING: case PG_HOLD: v_gen(); break;
     case PG_FX1: case PG_FX2:
         wrap_text(12, 14, 216, &FONT_S, 20, 4, ui.page == PG_FX1 ? "The chorus is an old delay chip: dull, a little noisy, its sides not quite alike. Each repeat is darker and thicker."
@@ -659,7 +681,7 @@ static void draw(void)
 }
 void app_ui_init(void)
 {
-    theme_set((uint32_t)set.s[S_THEME]);
+    theme_set((uint32_t)SET_V(S_THEME));
     screen_speed();
     lcd_fill(0, 0, 240, 240, C_BLACK);
     ui.touched = NIL;
@@ -691,7 +713,7 @@ void app_frame(void)
         was = busy, ui.redraw = 1;
     if (sv.dark_at)
         return;                          /* (a write is about to start: nothing is sent to the screen) */
-    if (ui.redraw || (moving && ms_since(now, ui.drawn) > (set.s[S_LOWMO] ? 250u : lossy_active(&eng) || gen.want ? 66u : 400u))) {
+    if (ui.redraw || (moving && ms_since(now, ui.drawn) > (SET_V(S_LOWMO) ? 250u : lossy_active(&eng) || gen.want ? 66u : 400u))) {
         ui.redraw = 0;
         draw();
     }

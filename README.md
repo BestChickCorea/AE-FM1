@@ -2,7 +2,7 @@
 
 An analog-behaving synth for the M-VAVE FM-1, with a circuit board you can crowd. Inspired by Mark Barton's
 [Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
-Version 0.8.3-dev, in development ([changes](CHANGELOG.md)). It has been tested on one FM-1 up to 0.8.1-dev.
+Version 0.9-dev, in development ([changes](CHANGELOG.md)). It has been tested on one FM-1 up to 0.8.1-dev.
 
 The name is written AE FM1 in code, file names and USB.
 
@@ -50,6 +50,9 @@ on, so every combination works with one hand.
 
 **With SEL:** FX compares your edit with the sound as saved, SEQ changes poly, mono and unison, GLO opens the settings,
 PLAY taps the tempo, REC fits new parts, SAVE brings back the old ones, HOME silences everything.
+
+**Touch:** on GLO's last page, TOUCH makes notes louder and brighter the harder you press. REC there teaches it your own soft
+and hard. OFF, as it comes, plays every note the same.
 
 **Load page:** press GLO three times. It shows the load now, its peak, whether both cores run, late blocks and audio gaps.
 Pick the last factory sound, STRESS TEST, then press PLAY: on this page it holds six notes.

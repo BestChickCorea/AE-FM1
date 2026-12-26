@@ -1,16 +1,26 @@
 diff --git a/device/main_fm1.c b/device/main_fm1.c
-index b151966..3ccf191 100644
+index b151966..cab9420 100644
 --- a/device/main_fm1.c
 +++ b/device/main_fm1.c
-@@ -1804,6 +1804,13 @@ static void fm1_main(void)
+@@ -1804,6 +1804,23 @@ static void fm1_main(void)
              if (b > 0)
                  batt_raw = batt_filter(&batt_acc, b);
          }
 +#ifdef APP_CHIP_TEMP                                /* AE FM1: the chip's temperature sensor (plat_fm1.c) */
 +        {
 +            static uint32_t chip_t;
-+            if (!fm1_an.con && !fm1_an.pend && fm1_ms - chip_t >= 100u)
-+                chip_t = fm1_ms, plat_chip_step();
++            if (fm1_ms - chip_t >= 100u && !(fm1_an.con && plat_keys())) {
++                const uint16_t con = fm1_an.con;    /* the keys' readings on: the scan lends the converter for under a
++                                                     * millisecond, and only with no key down */
++                uint32_t t0 = fm1_ms;
++                chip_t = fm1_ms;
++                fm1_an.con = 0;
++                while (fm1_an.pend && fm1_ms - t0 < 3u)
++                    ;
++                if (!fm1_an.pend)
++                    plat_chip_step();
++                fm1_an.con = con;
++            }
 +        }
 +#endif
  #ifdef APP_BATTERY_RAW

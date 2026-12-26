@@ -69,6 +69,12 @@ static void w_screen(void)               /* the same things in the same order as
             return;
         }
     }
+    if (ui.page == PG_TOUCH && ui.vel) {     /* the last key: its velocity, the ruler's reading, and the ends learned */
+        wt("LAST KEY "), wn(ui.vel), wt(", READ "), wn(teach.raw), wt(teach.row ? " (TOP 7)" : " (LOWER 20)");
+        for (k = 0; k < 2u; k++)
+            wt(k ? ", TOP" : ", LOWER"), wt(set.hard[k] ? " TAUGHT " : " "), wn((uint32_t)soft_of(k)), wt("-"), wn((uint32_t)hard_of(k));
+        wt(". ");
+    }
     if (now < ui.big_until && ui.touched != NIL)
         value_text(ui.touched, val(ui.touched), t), wt(ctl(ui.touched)->label), wt(" "), wt(t), wt(". ");
     else

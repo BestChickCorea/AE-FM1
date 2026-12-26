@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9-dev
+
+- **TOUCH: the keys feel how hard you press.** A harder press is louder and brighter, over about 24 dB and more than two octaves
+  of filter. LIGHT, NORMAL and FIRM bend it. OFF, as it comes, plays every note as before. On GLO's new last page.
+- **It learns your hands.** Ordinary playing takes up only the middle third of the base's own scale, so REC on that page asks for 8
+  soft notes and 8 hard ones, and stretches what lies between over the whole range. The top 7 keys are read another way, so
+  they are taught apart.
+- What you play goes out over MIDI at the same velocities, and with TOUCH on a MIDI keyboard's velocities count the same way.
+- CHIP HEAT's sensor and the keys share one converter: the sensor is read only while no key is down.
+
 ## 0.8.3-dev
 
 - **CHIP HEAT has an optimal temperature,** the one this FM-1 learned the first time it warmed up, and keeps it. Near it (2
