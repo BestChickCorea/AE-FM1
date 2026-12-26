@@ -70,6 +70,7 @@ const slotOf = x => {
 };
 const loadText = l => `Load ${l.now}% now, ${l.peak}% at its peak. ${l.cores === 2 ? 'Both cores' : `One core${l.gaveUp ? ` (the second gave up: ${l.gaveUp})` : ''}`}, ${l.mhz ? `${l.mhz} MHz` : 'clock not known'}. Voices ${l.voices}, late blocks ${l.late}, audio gaps since it was switched on ${l.gaps}, second core's stack ${l.stack} bytes.`;
 async function status() {
+  if (await ae.fresh()) ae.names_ = await ae.names();
   const st = await ae.state(), w = await ae.where(), l = await ae.load();
   return [`Æ FM1 ${ae.version}${sim() ? ' (the firmware in the emulator, not an FM-1)' : ''}.`,
     `Sound: ${ae.names_[st.slot]}.${st.slot < ae.factory ? ` ${await ae.about(st.slot)}` : ''}${w.comparing ? ' Playing it as saved, to compare: SEL + FX goes back to the edit.' : w.edited ? ' EDITED, not saved.' : ''}${w.waits ? ' An edit waits at another sound.' : ''}`,

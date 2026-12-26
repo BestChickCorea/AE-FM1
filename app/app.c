@@ -39,7 +39,8 @@ typedef struct {
     uint8_t version, nsounds, slot;      /* nsounds: the built-in sounds there were, so slot stays yours */
     int8_t octave;
     int8_t s[SET_NP];                    /* look.inc's */
-    uint8_t rsv[8];
+    uint16_t warm;                       /* the chip's sensor once this FM-1 has warmed up, tenths; 0 not learned (chip_step) */
+    uint8_t rsv[6];
 } settings_t;
 _Static_assert(sizeof(settings_t) == 32u && sizeof(patch_t) % 4u == 0u, "stored sizes: a change needs a new version");
 

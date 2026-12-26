@@ -1,12 +1,16 @@
 # Changelog
 
-## 0.8-heat1
+## 0.8-dev
 
-A measuring build, not a release. It plays as 0.7.1-dev does.
-
-- The LOAD page shows the chip's own temperature sensor as a raw number: now, when the FM-1 was switched on, and the chip's
-  reference. The assistant's read_screen gives the readings taken over the first hour. It drives nothing yet.
+- **CHIP HEAT works.** With it on (GLO, knob 4), the FM-1's own temperature sensor moves the tuning: out of tune when it is
+  switched on cold, in tune once it has warmed up. At full CONDITION a cold start is 0 to 14 cents out, each voice by its own
+  amount; at CONDITION 0 it does nothing. Off by default. It first learns how warm this FM-1 gets, which takes about 15 minutes
+  switched on, once. TUNE makes the present temperature the one that is in tune.
+- The LOAD page shows the sensor's raw reading and the warmth learned.
+- Measured on one FM-1 (0.8-heat1, a build that only showed the reading): 338 counts at a cool start, 351 after a minute, 363.5
+  after 16; full load adds about 1; plugging USB in or out moves it by half at most.
 - `tools/patches/chip-temp.patch` adds the reading to AE FM1's copy of fm1-base; `tools/get_base.sh` applies it.
+- The assistant notices a new firmware while it runs (it went on giving the old version).
 
 ## 0.7.1-dev
 

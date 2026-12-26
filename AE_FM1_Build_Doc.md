@@ -223,12 +223,13 @@ It is on the emulator page. Drag one part or a whole voice, undo, turn the board
 
 An option, off by default, that lets the FM-1's own warmth join the drift.
 
-- **The sensor exists.** JieLi's documents list an internal temperature channel, `ADC_PMU_CH_VTEMP`. [SRC 12] fm1-base's notes say JieLi's radio code reads the same one, as `0x3000F`. fm1-base does not offer it to apps yet.
-- **In the engine now:** `lossy_chip_heat(e, degrees)` takes a reading about once a second. Ten degrees at full CONDITION moves the voices between 0 and 14 cents flat, each by its own amount, so a chord spreads as it warms. At CONDITION 0 it does nothing. [TEST]
+- **The sensor works.** JieLi's header `p33.h` names the bits (`P3_ANA_CON4`: bit 0 turns the detector on, bits 1 to 3 choose the source, 3 is temperature); converter channel 15 reads it. Measured on one FM-1, 25 December 2026: 338 counts at a cool start, 351 a minute later, 363.5 after 16 minutes. [TEST]
+- **What it means here:** the warm-up is the signal. Cold, the voices are out of tune, each by its own amount: 0 to 14 cents at full CONDITION. Warm, they are in tune. At CONDITION 0 it does nothing.
+- **It learns this FM-1's own warmth:** on for 10 minutes or more and moved by under a count in 4. Until the first time it does nothing. It is kept with the settings.
 - **TUNE makes the present temperature the new zero,** so you warm up, tune and play, as with a real one.
 - **It replaces the fake WARM-UP** from the last version: this one is real.
-- **Expect it to be slow and coarse.** The chip will mostly follow the clock, screen, charging and room, not your playing. The converter has 10 bits, so one step may be more than a degree; the engine smooths over 5 seconds. Playing harder does heat the chip, but probably too little to hear. [JUDGE]
-- **To do on hardware:** selecting the channel needs a register that only JieLi's library is known to set, and the key scan owns the converter, so readings must fit between its own. No register is to be guessed. The change belongs in felucca-bsp or in this project's copy.
+- **Playing hard barely shows:** about 1 count at full load. Plugging USB in or out moves it by half a count at most, so it is heat and not the supply. [TEST]
+- **Not known:** degrees per count, and how other FM-1s differ. The scale was chosen for the sound.
 - **In the emulator** there is no sensor, so a slider stands in.
 
 ---

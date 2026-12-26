@@ -42,6 +42,8 @@ export class AE {
     await this.read();
     return this;
   }
+  /* another firmware since (updated with the assistant still running): from the beginning again */
+  async fresh() { const d = await this.ask(1); if (strs(d.slice(5))[0] === this.version) return false; await this.open(); return true; }
   control(k) { const c = typeof k === 'string' ? this.byKey.get(k) : k; if (!c) throw new Error(`No control named ${k}. list_parameters has them all.`); return c; }
   async read() { const d = await this.ask(3); this.values = this.controls.map((_, i) => num(d, 2 * i) - 8192); return this.values; }
   get(k) { return this.values[this.control(k).i]; }

@@ -140,6 +140,7 @@ typedef struct {
     float dr_left[LOSSY_VOICES * 2u + 1u];
     float heat[LOSSY_VOICES], warm[LOSSY_VOICES], psu_warm;   /* each VCA's heat; what reaches each voice */
     volatile float chip;                 /* the FM-1's own temperature, as lossy_chip_heat was told */
+    volatile uint8_t chip_told;          /* 1 told, 3 and taken */
     float chip_now, chip_ref;            /* smoothed; and what it was at the last TUNE */
     float slow_t, tuned;                 /* tuned: 1 just after TUNE, back to 0 over minutes */
     volatile uint8_t tune_now;

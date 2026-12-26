@@ -17,24 +17,24 @@ index b151966..3ccf191 100644
          if (fm1_ms - supply_t >= 500u) {            /* the supply: 5 V and the charger (plat_battery_charging) */
              uint32_t f = irq_save();
 diff --git a/device/plat_fm1.c b/device/plat_fm1.c
-index 96ab073..9df681c 100644
+index 96ab073..1a76146 100644
 --- a/device/plat_fm1.c
 +++ b/device/plat_fm1.c
-@@ -115,6 +115,46 @@ static void plat_supply_read(void)
+@@ -115,6 +115,43 @@ static void plat_supply_read(void)
  }
  int plat_battery_charging(void) { return supply_st; }
  #endif
 +#ifdef APP_CHIP_TEMP
-+/* AE FM1: the chip's own temperature sensor, as a raw reading (what a count is worth is not known). Sources: JieLi AC79 SDK
-+ * include_lib/driver/cpu/wl82/asm/p33.h: PMU_DET_EN = P3_ANA_CON4 (0x04) bit 0, ADC_CHANNEL_SEL = its bits 1-3
-+ * (0 VBG, 3 VTEMP); asm/adc_api.h: AD_CH_PMU = converter channel 15. (Both at github.com/tuya/TuyaOpen-jieli, 308788a.) The
-+ * SDK's own adc_pmu_detect_en is in a library: whether it does more is not known. Called ten times a second by the main loop,
-+ * only while the main loop owns the converter. In turns the sensor and the chip's reference (VBG), each 32 conversions over
-+ * 0.8 s, 0.1 s after its choice; the reference shows a change that is the supply's, not the heat's. */
-+static int32_t chip_raw[4] = {-1, -1, -1, -1};   /* the sensor and the reference (x 32), P3_ANA_CON4 as found, its last */
++/* AE FM1: the chip's own temperature sensor, as a raw reading. Sources: JieLi AC79 SDK include_lib/driver/cpu/wl82/asm/p33.h:
++ * PMU_DET_EN = P3_ANA_CON4 (0x04) bit 0, ADC_CHANNEL_SEL = its bits 1-3 (3 VTEMP); asm/adc_api.h: AD_CH_PMU = converter
++ * channel 15. (Both at github.com/tuya/TuyaOpen-jieli, 308788a.) Measured on one FM-1, 25 Dec 2026: 338 counts at a cool
++ * start, 351 a minute later, 363.5 settled after 16; about 1 more under full load; 0.5 at most for USB in or out. Degrees a
++ * count: not known. Called ten times a second by the main loop, only while the main loop owns the converter: 32 conversions
++ * in 0.8 s, the choice made again before each lot. */
++static int32_t chip_raw = -1;                    /* x 32; -1 not read */
 +static void plat_chip_step(void)
 +{
-+    static uint8_t which, n;
++    static uint8_t n;
 +    static int32_t sum;
 +    int32_t i, v;
 +    if (n) {
@@ -48,27 +48,24 @@ index 96ab073..9df681c 100644
 +        }
 +        if (++n <= 8u)
 +            return;
-+        chip_raw[which] = sum;
-+        which ^= 1u;
++        chip_raw = sum;
 +    }
 +    {
 +        uint32_t f = irq_save();                 /* (the P33 bus is shared) */
-+        const uint8_t was = fm1_p33_read(0x04u);
-+        if (chip_raw[2] < 0)
-+            chip_raw[2] = was;
-+        fm1_p33_write(0x04u, (uint8_t)((was & ~0x0Eu) | (which ? 0u : 3u << 1) | 1u));
-+        chip_raw[3] = fm1_p33_read(0x04u);
++        const uint8_t was = fm1_p33_read(0x04u), want = (uint8_t)((was & ~0x0Eu) | 3u << 1 | 1u);
++        if (was != want)
++            fm1_p33_write(0x04u, want);
 +        irq_restore(f);
 +    }
 +    sum = 0, n = 1;
 +}
-+int32_t plat_chip_raw(uint32_t what) { return what < 4u ? chip_raw[what] : -1; }
++int32_t plat_chip_raw(void) { return chip_raw; }
 +#endif
  
  
  #if FM1B_HEADPHONES
 diff --git a/host/plat_host.c b/host/plat_host.c
-index f80bafd..cd8cb5b 100644
+index f80bafd..59df0e3 100644
 --- a/host/plat_host.c
 +++ b/host/plat_host.c
 @@ -346,6 +346,12 @@ int plat_battery(void) { return 3; }   /* (the host simulator: full) */
@@ -79,21 +76,21 @@ index f80bafd..cd8cb5b 100644
 +#ifndef APP_CHIP_FAKE
 +#define APP_CHIP_FAKE -1
 +#endif
-+int32_t plat_chip_raw(uint32_t what) { return what < 2u ? APP_CHIP_FAKE : -1; }   /* (no sensor here) */
++int32_t plat_chip_raw(void) { return APP_CHIP_FAKE; }   /* (no sensor here) */
 +#endif
  #ifdef APP_BATTERY_RAW
  int plat_battery_charging(void) { return 0; }   /* (the host and the emulator: on the cell) */
  #endif
 diff --git a/include/plat.h b/include/plat.h
-index 68a2138..87f1cc1 100644
+index 68a2138..bc350b6 100644
 --- a/include/plat.h
 +++ b/include/plat.h
 @@ -80,6 +80,8 @@ int plat_headphones(void);             /* the headphone jack's switch (PB5: 0 wi
                                          * pass and debounced (a state counts once the pin held it 100 ms: the contact
                                          * bounces ~150 ms a plug): 1 headphones in, 0 nothing plugged; -1 not read yet (the
                                          * host: its script's "jack"). The speaker mutes itself in hardware on a plug */
-+int32_t plat_chip_raw(uint32_t what); /* AE FM1's patch, for an app with APP_CHIP_TEMP: the chip's temperature sensor (0) and its
-+                                        * reference (1), raw, 32 readings added; P3_ANA_CON4 as found (2) and now (3). -1 not read */
++int32_t plat_chip_raw(void);          /* AE FM1's patch, for an app with APP_CHIP_TEMP: the chip's temperature sensor, raw, 32 readings
++                                        * added; -1 not read */
  int plat_battery_charging(void);       /* the supply, read from the chip's own power registers twice a second (P33: P3_LDO5V_CON bit 5
                                          * LDO5V_DET, P3_CHG_CON0 bit 0 CHARGE_EN, P3_CHG_READ bit 0 the charge-full flag; JieLi AC79
                                          * SDK p33.h): 0 no 5 V on the supply pin (running on the cell), 1 5 V present and the

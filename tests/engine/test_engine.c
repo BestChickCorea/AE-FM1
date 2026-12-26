@@ -420,6 +420,13 @@ static void t_chip(void)
     for (k = 0, c[2] = 0; k < 6; k++) { double d = fabs(cents(e.v[k].inc1 * SR, hz(57 + k))); c[2] = d > c[2] ? d : c[2]; }
     CHECK(fabs(c[0]) < 0.1 && c[1] < -2 && c[1] > -12 && hi - lo > 1 && c[2] < 0.1,
           "10 degrees warmer at full CONDITION: %.1f to %.1f cents by voice; TUNE brings all within %.2f", lo, hi, c[2]);
+    lossy_init(&e, &m, (float)SR, 5);                   /* a cold start: at once as cold as it is, then into tune */
+    set(&e, LP_CONDITION, 127); set(&e, LP_CHIP_HEAT, 1); set(&e, LP_RAIL, 0); set(&e, LP_PROXIMITY, 0);
+    lossy_chip_heat(&e, -10);
+    lossy_control(&e);
+    CHECK(fabs(e.chip_now + 10) < 0.01, "the first reading is taken at once: no slide after switching on");
+    for (k = 0; k < 8; k++) { lossy_chip_heat(&e, 0); lossy_render(&e, l, r, SEC(6)); }
+    CHECK(fabs(e.chip_now) < 0.01, "warm again: back in tune (%.3f left)", e.chip_now);
 }
 
 static double fund(int shape, int level)          /* the fundamental, and that shape's level */

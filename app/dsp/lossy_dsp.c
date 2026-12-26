@@ -75,7 +75,7 @@ const lossy_param_t LOSSY_PARAM[LP_N] = {
     [LP_WAVE_LEVELS] = C("osc.levels", "WAVE LEVELS", "HOT: as an old chip gives them, the pulse loudest.", "EVEN|HOT", 2, 0),
     [LP_VOICE_ORDER] = C("voice.order", "VOICE ORDER", "Which voice the next note takes.", "NEIGHBORS|SPREAD|FIRST FREE",
                          3, LO_NEIGHBORS),
-    [LP_CHIP_HEAT] = C("drift.chip_heat", "CHIP HEAT", "Waits for the FM-1's own sensor: no effect yet, except in the emulator.",
+    [LP_CHIP_HEAT] = C("drift.chip_heat", "CHIP HEAT", "The real chip: out of tune cold, in tune once warm. Needs CONDITION.",
                        "OFF|ON", 2, 0),
     [LP_START] = C("osc.start", "OSC START", "FREE: each note begins a little differently. TOGETHER: the same hard start every time.",
                    "FREE|TOGETHER", 2, 0),
@@ -222,7 +222,7 @@ void lossy_post_note(lossy_t *e, int32_t note, int32_t vel)
 }
 void lossy_reseed(lossy_t *e, uint32_t unit_seed) { e->new_seed = unit_seed; e->reseed = 1; }
 void lossy_tune(lossy_t *e) { e->tune_now = 1; }
-void lossy_chip_heat(lossy_t *e, float degrees) { e->chip = fm_clampf(degrees, -20.0f, 20.0f); }
+void lossy_chip_heat(lossy_t *e, float degrees) { e->chip = fm_clampf(degrees, -20.0f, 20.0f), e->chip_told |= 1u; }
 
 uint32_t lossy_active(const lossy_t *e)
 {
@@ -501,6 +501,8 @@ void lossy_control(lossy_t *e)
         warm_mean += t * (1.0f / (float)LOSSY_VOICES);
     }
     /* the FM-1's own heat, if it is let in: a reading is coarse, so it is taken slowly. In tens of degrees since TUNE */
+    if (e->chip_told == 1u)              /* the first since it was switched on: at once, no slide */
+        e->chip_told = 3u, e->chip_now = e->chip;
     e->chip_now += (e->chip - e->chip_now) * (e->step_s / 5.0f);
     chip = e->p[LP_CHIP_HEAT] ? cond * 0.1f * (e->chip_now - e->chip_ref) : 0.0f;
     for (i = 0; i < NDR; i++)

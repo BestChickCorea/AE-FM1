@@ -191,21 +191,36 @@ static void v_voices(void)               /* each voice: how loud, how warm, how 
         }
     }
 }
-/* THE CHIP'S SENSOR, a measurement so far: its raw reading and the reference's, and what they were as the FM-1 warmed. It drives
- * nothing. Tenths of a count. */
+/* CHIP HEAT: the chip's own sensor (tools/patches/chip-temp.patch), in tenths of a count. It climbs about 25 counts from cold and
+ * settles in some 15 minutes. Where it settles is this FM-1's own (and its room's), so it is learned: on for 10 minutes and
+ * moved by under a count in 4. Until the first time CHIP HEAT is told nothing. A count is taken as 0.4 "degrees": a cold
+ * start is then 10, which at full CONDITION puts the voices 0 to 14 cents out (chosen by the sound; the real degrees are
+ * not known). Learned again only when a count and a half off, as each time is a flash write. */
 #define CHIP_N 16u
 static const uint8_t CHIP_MIN[CHIP_N] = {0, 1, 2, 3, 4, 6, 8, 10, 13, 16, 20, 25, 30, 40, 50, 60};
-static struct { int16_t t[CHIP_N], ref[CHIP_N]; uint32_t n, t0; } chip;
-static int32_t chip_now(uint32_t what) { const int32_t v = plat_chip_raw(what); return v < 0 ? -1 : (v * 10 + 16) / 32; }
+static struct { int16_t t[CHIP_N]; int32_t past; uint32_t n, t0, past_at, told; } chip;
+static int32_t chip_now(void) { const int32_t v = plat_chip_raw(); return v < 0 ? -1 : (v * 10 + 16) / 32; }
 static void chip_step(uint32_t now)
 {
-    const int32_t a = chip_now(0), b = chip_now(1);
-    if (a < 0 || b < 0)
+    const int32_t a = chip_now();
+    int32_t d;
+    if (a <= 0 || a >= 10230)            /* not read, or no sensor */
         return;
     if (!chip.n)
-        chip.t0 = now;
+        chip.t0 = chip.past_at = now, chip.past = a, chip.told = now - 1000u;
     if (chip.n < CHIP_N && now - chip.t0 >= CHIP_MIN[chip.n] * 60000u)
-        chip.t[chip.n] = (int16_t)a, chip.ref[chip.n] = (int16_t)b, chip.n++;
+        chip.t[chip.n++] = (int16_t)a;
+    if (now - chip.told < 1000u)
+        return;
+    chip.told = now;
+    if (now - chip.past_at >= 240000u) {
+        d = a - chip.past;
+        if (now - chip.t0 >= 600000u && d < 10 && d > -10 && (a - (int32_t)set.warm >= 15 || (int32_t)set.warm - a >= 15))
+            set.warm = (uint16_t)a, save_ask(OBJ_SETTINGS);
+        chip.past = a, chip.past_at = now;
+    }
+    if (set.warm)
+        lossy_chip_heat(&eng, 0.04f * (float)(a - (int32_t)set.warm));
 }
 static void tenths(char *t, int32_t v)
 {
@@ -230,10 +245,15 @@ static void v_load(void)                 /* how hard the FM-1 is working: the nu
     t[0] = 0, cat(t, "CLOCK "), num((int32_t)(khz / 1000u), n), cat(t, khz ? n : "?"), cat(t, " MHZ   STACK 2 "), num((int32_t)plat_cpu2_stack(), n), cat(t, n);
     cv_text(10, 76, &FONT_S, t, C_GRAY);
     t[0] = 0;
-    if (chip.n)
-        cat(t, "CHIP "), tenths(t, chip_now(0)), cat(t, "  WAS "), tenths(t, chip.t[0]), cat(t, "  REF "), tenths(t, chip_now(1));
-    else
+    if (chip.n) {
+        cat(t, "CHIP "), tenths(t, chip_now());
+        if (set.warm)
+            cat(t, "   WARM AT "), tenths(t, set.warm);
+        else
+            cat(t, "   LEARNING: 15 MINUTES");
+    } else {
         cat(t, "CHIP SENSOR: NOT READ");
+    }
     cv_text(10, 96, &FONT_S, t, C_HI);
 }
 static void chord_text(int32_t y, uint32_t face)       /* HOLD's: the notes' names, in one line or two */
