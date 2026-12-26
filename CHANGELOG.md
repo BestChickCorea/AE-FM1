@@ -10,7 +10,8 @@
     them with it as well. Without a clock they keep their own tempo.
   - SEL + HOME, or a new USB connection, puts the wheels and the pedal back at rest.
 - MIDI CHAN moved from SETTINGS to the MIDI page.
-- The TOUCH lesson's first message was cut short. The assistant can see how far a lesson is, and has a new check, check_midi.
+- The TOUCH lesson's first message was cut short. The assistant can see how far a lesson is, and has a new check, check_midi. Its check_notes counts
+  the notes a pattern begins, as one look could fall in a rest.
 
 ## 0.9.1-dev
 

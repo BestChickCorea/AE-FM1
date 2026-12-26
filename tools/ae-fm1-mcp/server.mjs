@@ -278,9 +278,9 @@ const checkNotes = kept(async () => {
   /* PLAY, each pattern, starts and stops */
   await press('HOME'); await ae.set([['voice.play', 0], ['amp_env.sustain', 100]]);
   for (const [i, h] of ae.control('pattern.play').choices.entries()) {
-    await ae.set([['pattern.play', i]]); await press('PLAY'); await wait(900);
+    await ae.set([['pattern.play', i]]); const n0 = (await ae.load()).notes; await press('PLAY'); await wait(900);
     if (!(await ae.state()).playing || !(await ae.where()).lights.includes('PLAY')) bad.push(`PLAY, ${h}: it did not start, or its button isn't lit`);
-    if (!(await ae.load()).voices) bad.push(`PLAY, ${h}: no voice sounds`);
+    if ((await ae.load()).notes === n0) bad.push(`PLAY, ${h}: no note began`);     /* (not the voices at one moment: a pattern has rests) */
     await press('PLAY');
     if ((await ae.state()).playing) bad.push(`PLAY, ${h}: it did not stop`);
     if (!await quiet()) bad.push(`PLAY, ${h}: a voice was left sounding`);
