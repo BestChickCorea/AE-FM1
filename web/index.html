@@ -29,7 +29,7 @@ img { display: block; max-width: 100%; height: auto; image-rendering: pixelated;
 .board .small { color: var(--print-soft); font-size: 16px; margin: 0; }
 .go { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 18px; }
 .go a { padding: 13px 16px; border-radius: 4px; font-weight: 600; line-height: 1.2; text-decoration: none; border: 2px solid var(--print); color: var(--print); }
-.go a:first-child { background: var(--print); color: var(--board); } .go a:hover { background: var(--gold); border-color: var(--gold); color: #0d1b4c; }
+.go a:first-child { background: var(--print); color: var(--board); } .go a:hover { background: var(--gold); border-color: var(--gold); color: #0a1130; }
 #waves { display: block; width: 100%; height: auto; }
 #waves text { font: 700 13px Barlow, system-ui, sans-serif; fill: #fff; }
 .knobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 22px; margin-top: 12px; }
@@ -166,14 +166,14 @@ const draw = () => {
       d += `${i ? 'L' : 'M'}${(X0 + x * (X1 - X0)).toFixed(1)} ${(y - top * s * end).toFixed(1)}`;
     }
     heat += `<ellipse cx="309" cy="${y}" rx="${200 + 70 * p}" ry="${20 + 40 * p}" fill="url(#hot)" opacity="${(.55 * p).toFixed(2)}"/>`;
-    wire += `<path d="${d}" fill="none" stroke="${COL[v]}" stroke-width="3" stroke-linejoin="round"/><path d="M${X1} ${y}H584L600 ${y - 16}V34" fill="none" stroke="#f3cf73" stroke-width="2" opacity=".55"/>`;
-    part += `<circle cx="${X0 - 14}" cy="${y}" r="13" fill="${COL[v]}" stroke="#1b3fb8" stroke-width="2"/><text x="${X0 - 14}" y="${y + 4.6}" text-anchor="middle" style="fill:#0d1b4c">${v + 1}</text><rect x="${X1 - 6}" y="${y - 8}" width="16" height="16" rx="2" fill="${COL[v]}" stroke="#1b3fb8" stroke-width="2"/>`;
+    wire += `<path d="${d}" fill="none" stroke="${COL[v]}" stroke-width="3" stroke-linejoin="round"/><path d="M${X1} ${y}H584L600 ${y - 16}V34" fill="none" stroke="#ff9d4d" stroke-width="2" opacity=".55"/>`;
+    part += `<circle cx="${X0 - 14}" cy="${y}" r="13" fill="${COL[v]}" stroke="#0a1130" stroke-width="2"/><text x="${X0 - 14}" y="${y + 4.6}" text-anchor="middle" style="fill:#0a1130">${v + 1}</text><rect x="${X1 - 6}" y="${y - 8}" width="16" height="16" rx="2" fill="${COL[v]}" stroke="#0a1130" stroke-width="2"/>`;
   }
   const sag = 26 * r;
   svg.innerHTML = `<defs><radialGradient id="hot"><stop offset="0" stop-color="#ff4b2b"/><stop offset="1" stop-color="#ff4b2b" stop-opacity="0"/></radialGradient></defs>
-<path d="${dots}" stroke="#fff" stroke-opacity=".2" stroke-width="2.4" stroke-linecap="round"/>${heat}
-<path d="M30 18Q300 ${18 + 2 * sag} 566 18" fill="none" stroke="#f3cf73" stroke-width="4"/>
-<rect x="566" y="4" width="68" height="30" rx="3" fill="#0d1b4c" stroke="#fff" stroke-width="1.5"/><text x="600" y="24" text-anchor="middle">${(15 - 4.5 * r).toFixed(1)} V</text>${wire}${part}`;
+<path d="${dots}" stroke="#fff" stroke-opacity=".16" stroke-width="2.4" stroke-linecap="round"/>${heat}
+<path d="M30 18Q300 ${18 + 2 * sag} 566 18" fill="none" stroke="#ff9d4d" stroke-width="4"/>
+<rect x="566" y="4" width="68" height="30" rx="3" fill="#1f2b63" stroke="#fff" stroke-width="1.5"/><text x="600" y="24" text-anchor="middle">${(15 - 4.5 * r).toFixed(1)} V</text>${wire}${part}`;
 };
 const all = () => K.every((_, i) => $('k' + i).value === '0');
 const show = () => { K.forEach((_, i) => { $('v' + i).textContent = $('k' + i).value; }); $('mint').textContent = all() ? 'Put them back' : 'All to 0'; draw(); };

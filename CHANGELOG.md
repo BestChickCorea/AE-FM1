@@ -2,6 +2,7 @@
 
 ## 0.11.2-beta
 
+- **The web pages' colors match the FM-1's screen:** a deep navy board, with contacts and knobs in the screen's own orange.
 - **The name is explained:** Æ, or AE, is short for Analog Emulator. The pages, the README and the guide say so.
 
 ## 0.11.1-beta

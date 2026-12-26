@@ -144,7 +144,7 @@ html = one(html, "<head>", "<head>\n" + embed_fetch({pkg_name: raw, boot_name: b
 # the look the other pages have: its colours under the names this page uses
 SKIN = """
   :root, :root[data-theme="light"], :root[data-theme="dark"], :root:not([data-theme="light"]) { --fg: var(--ink); --dim: var(--soft); --accent: var(--act); --on-accent: var(--on-act);
-    --bad: light-dark(#a3271b, #ffb3a4); --focus: var(--act); --bg: light-dark(#ffffff, #0f2676); }
+    --bad: light-dark(#a3271b, #ffb3a4); --focus: var(--act); --bg: light-dark(#ffffff, #131c48); }
   body { font: 17px/1.6 Barlow, system-ui, sans-serif; }
   main, body > footer { max-width: 680px; } main { padding-top: 36px; }
   h1, h2, #bk h2, #bk h3 { font-family: "Barlow Semi Condensed", system-ui, sans-serif; font-weight: 700; line-height: 1.1; }

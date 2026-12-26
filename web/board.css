@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* AE FM1's look, on every page of it: a blue circuit board with white print and gold contacts. By day the page is white paper
+/* AE FM1's look, on every page of it: a navy circuit board with white print, and contacts in the orange of the FM-1's screen. By day the page is white paper
    under the board, at night it is the board. tools/look.py puts this file, the fonts and the bar into each page. */
 :root { color-scheme: light dark;
-  --board: #1b3fb8; --board-hi: #3258d6; --print: #ffffff; --print-soft: #d5defc; --gold: #f3cf73; --gold-lo: #c9983a;
-  --bg: light-dark(#ffffff, #0f2676); --ink: light-dark(#0d1b4c, #ffffff); --soft: light-dark(#45527f, #c5d1fb);
-  --line: light-dark(#c3cdef, #3f59b8); --fill: light-dark(#e9eefc, #17328f);
-  --link: light-dark(#1b3fb8, #ffdc8a); --act: light-dark(#1b3fb8, #f3cf73); --on-act: light-dark(#ffffff, #0d1b4c); }
+  --board: #0a1130; --board-hi: #1f2b63; --print: #ffffff; --print-soft: #c3cbea; --gold: #ff9d4d;      /* (gold: the orange of the FM-1's own screen) */
+  --bg: light-dark(#ffffff, #131c48); --ink: light-dark(#0a1130, #ffffff); --soft: light-dark(#4a5377, #bcc6ec);
+  --line: light-dark(#ccd2e8, #35427f); --fill: light-dark(#eef0f8, #1d2859);
+  --link: light-dark(#2a3f9e, #ffb273); --act: light-dark(#0a1130, #ff9d4d); --on-act: light-dark(#ffffff, #0a1130); }
 :root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
 .bar { background: var(--board); color: var(--print); font: 600 16px/1.2 Barlow, system-ui, sans-serif; }
 .bar > div { max-width: 1240px; margin: 0 auto; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));

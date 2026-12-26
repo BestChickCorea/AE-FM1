@@ -2,7 +2,8 @@
 publishes it from the heading on, and refuses a heading that is not the version. Update it before each release. -->
 # AE FM1 0.11.2-beta
 
-The pages now say what the name means: **Æ is short for Analog Emulator.** The synth itself is the same as in 0.11.1-beta, which fixed
+The pages now say what the name means: **Æ is short for Analog Emulator.** Their colors match the FM-1's own
+screen: deep navy and orange. The synth itself is the same as in 0.11.1-beta, which fixed
 TUNE's numbers below 0 and gave the web pages a look of their own.
 
 ### About Æ FM1
