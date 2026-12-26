@@ -504,7 +504,8 @@ void lossy_control(lossy_t *e)
     if (e->chip_told == 1u)              /* the first since it was switched on: at once, no slide */
         e->chip_told = 3u, e->chip_now = e->chip;
     e->chip_now += (e->chip - e->chip_now) * (e->step_s / 5.0f);
-    chip = e->p[LP_CHIP_HEAT] ? cond * 0.1f * (e->chip_now - e->chip_ref) : 0.0f;
+    /* (with CONDITION itself, not its square: at the middle of the knob it is to be heard too) */
+    chip = e->p[LP_CHIP_HEAT] ? slid(e, LP_CONDITION) * 0.1f * (e->chip_now - e->chip_ref) : 0.0f;
     for (i = 0; i < NDR; i++)
         e->dr_now[i] += (e->dr[i] - e->dr_now[i]) * (e->step_s / 0.3f);
 
@@ -565,7 +566,7 @@ void lossy_control(lossy_t *e)
             sag += hum * (0.25f * e->sag + 0.3f * prox * m->hum[i]);
         cents = cond * own * (14.0f * t->pitch + (3.0f / 127.0f) * (float)e->key_tol[v->note & 0x7F]
                               + 6.0f * t->scale * (v->pitch - 60.0f) * (1.0f / 12.0f)) - 8.0f * sag - 25.0f * warm
-                - 6.0f * chip * (1.0f + 2.0f * t->tempco);      /* each voice by its own amount: a chord spreads as it warms */
+                - 17.0f * chip * (1.0f + 2.0f * t->tempco);      /* each voice by its own amount: a chord spreads as it warms */
         f1 = v->pitch - 69.0f + e->tune + (cents + cond * own * d1) * 0.01f + (e->p[LP_LFO_DEST] == LD_PITCH ? depth * 2.0f : 0.0f);
         f2 = f1 + (float)e->p[LP_SEMI] + 0.01f * ((float)e->p[LP_DETUNE] + cond * own * (9.0f * t->pitch2 + d2 - d1));
         if (uni > 0.0f) {                                      /* six on one key: a little apart even when mint */
@@ -616,7 +617,7 @@ void lossy_control(lossy_t *e)
         k = res * (1.0f + cond * 0.18f * t->res);
         cb = 1.0f + comp * k;
         cut = base_oct + kt * (1.0f + cond * 0.06f * t->track) * (v->pitch - 60.0f) * (1.0f / 12.0f)
-              + cond * (0.17f * t->cut + 0.02f * e->dr_now[i * 2u + 1u]) - 0.05f * sag - 0.08f * warm - 0.03f * chip;
+              + cond * (0.17f * t->cut + 0.02f * e->dr_now[i * 2u + 1u]) - 0.05f * sag - 0.08f * warm - 0.09f * chip;
         for (u = 0; u < v->parts; u++) {
             const float g = fm_tanf(PI_F * fm_clampf(fm_exp2f(cut + env_oct * fenv[u]), 16.0f, 0.42f * e->sr) / e->sr);
             v->gs[u] = g * sing_trim(k, g);

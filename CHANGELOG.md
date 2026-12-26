@@ -1,10 +1,15 @@
 # Changelog
 
+## 0.8.1-dev
+
+- **CHIP HEAT is about four times stronger,** and follows CONDITION in a straight line. In 0.8-dev a cold start put THRIFT PAD
+  some 3 cents out, hardly to be heard. Now it is some 11 cents sharp with a chord's notes 16 apart, half that after a minute, and
+  in tune once warm (worked out from the engine and one FM-1's readings).
+
 ## 0.8-dev
 
 - **CHIP HEAT works.** With it on (GLO, knob 4), the FM-1's own temperature sensor moves the tuning: out of tune when it is
-  switched on cold, in tune once it has warmed up. At full CONDITION a cold start is 0 to 14 cents out, each voice by its own
-  amount; at CONDITION 0 it does nothing. Off by default. It first learns how warm this FM-1 gets, which takes about 15 minutes
+  switched on cold, in tune once it has warmed up. Each voice is out by its own amount; at CONDITION 0 it does nothing. Off by default. It first learns how warm this FM-1 gets, which takes about 15 minutes
   switched on, once. TUNE makes the present temperature the one that is in tune.
 - The LOAD page shows the sensor's raw reading and the warmth learned.
 - Measured on one FM-1 (0.8-heat1, a build that only showed the reading): 338 counts at a cool start, 351 after a minute, 363.5

@@ -194,7 +194,7 @@ static void v_voices(void)               /* each voice: how loud, how warm, how 
 /* CHIP HEAT: the chip's own sensor (tools/patches/chip-temp.patch), in tenths of a count. It climbs about 25 counts from cold and
  * settles in some 15 minutes. Where it settles is this FM-1's own (and its room's), so it is learned: on for 10 minutes and
  * moved by under a count in 4. Until the first time CHIP HEAT is told nothing. A count is taken as 0.4 "degrees": a cold
- * start is then 10, which at full CONDITION puts the voices 0 to 14 cents out (chosen by the sound; the real degrees are
+ * start is then 10, which at full CONDITION puts the voices some 16 cents sharp and 20 apart (chosen by the sound; the real degrees are
  * not known). Learned again only when a count and a half off, as each time is a flash write. */
 #define CHIP_N 16u
 static const uint8_t CHIP_MIN[CHIP_N] = {0, 1, 2, 3, 4, 6, 8, 10, 13, 16, 20, 25, 30, 40, 50, 60};
