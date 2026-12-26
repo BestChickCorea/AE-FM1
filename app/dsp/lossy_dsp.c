@@ -537,6 +537,10 @@ void lossy_control(lossy_t *e)
     env_oct = slid(e, LP_ENV_AMT) * (6.0f * 127.0f / 64.0f);
     kt = slid(e, LP_KEYTRACK);
     res = slid(e, LP_RES) * K_MAX;
+    if (e->ease || e->ease_now > 0.0f) {         /* over a tenth of a second, either way */
+        e->ease_now = e->ease ? fm_minf(1.0f, e->ease_now + e->step_s * 10.0f) : fm_maxf(0.0f, e->ease_now - e->step_s * 10.0f);
+        res = fm_minf(res, K_MAX * (1.0f - 0.2f * e->ease_now));
+    }
     drive = fm_exp2f(slid(e, LP_DRIVE) * 4.0f);                /* to 24 dB */
     comp = e->p[LP_RES_COMP] == LC_NONE ? 0.0f : 0.45f;
     pw = 0.5f + 0.45f * slid(e, LP_PW) + (e->p[LP_LFO_DEST] == LD_PW ? depth * 0.4f : 0.0f);
@@ -921,6 +925,29 @@ void lossy_finish(lossy_t *e, const float *a, const float *b, float *l, float *r
     if (e->clock <= 1u)
         gain = e->lev;
     dl = (e->lev - gain) * (1.0f / (float)LOSSY_STEP);
+    if (e->ease_now > 0.0f) {            /* ear comfort: 6 dB an octave off above 6 kHz, 3 dB down, a knee from -8.5 dBFS */
+        const float a = e->ease_now, c = 0.575f, th = 0.75f - 0.375f * a, top = 1.0f - 0.25f * a;
+        for (i = 0; i < LOSSY_STEP; i++) {
+            float *o[2] = {l, r}, *z[2] = {&e->ease_l, &e->ease_r};
+            uint32_t k;
+            gain += dl;
+            for (k = 0; k < 2u; k++) {
+                float q;
+                *z[k] += c * (o[k][i] - *z[k]);
+                o[k][i] += a * (0.708f * *z[k] - o[k][i]);
+                q = fm_fabsf(o[k][i] * gain);
+                if (q > th) {
+                    const float u = (q - th) / (top - th);
+                    q = th + (top - th) * u / (1.0f + u);
+                }
+                pk = fm_maxf(pk, q);
+                o[k][i] = o[k][i] < 0.0f ? -q : q;
+            }
+        }
+        e->ease_l = fm_flush(e->ease_l), e->ease_r = fm_flush(e->ease_r);
+        e->level = pk < 1e-9f ? 0.0f : pk;
+        return;
+    }
     for (i = 0; i < LOSSY_STEP; i++) {                            /* a soft knee over -2.5 dBFS: never past full */
         float *o[2], q;
         uint32_t c;

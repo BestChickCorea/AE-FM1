@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11-dev
+
+- **Name a sound on the FM-1.** On the save screen K1 is the place, K2 the letter, K3 clears; or turn K4 and type on the keys: A to Z,
+  the last one a space, OCT- to take one back. Keys make no sound while they type.
+- **A COMFORT page,** at the end of GLO's, everything on it off to begin with:
+  - SOUND CUES: quiet tones above 400 Hz. MIDDLES for a knob's middle and ends; ALL adds pages (the second note climbs with the
+    page), a finished save, and a no.
+  - EAR COMFORT: 6 dB an octave off above about 6 kHz, 3 dB down, peaks rounded from lower and kept under -2.5 dBFS, and the
+    filter kept from singing by itself.
+  - EAR BREAK: a reminder after 20, 30 or 45 minutes of notes. Five quiet minutes count as a rest.
+- Settings take 64 bytes now. Those of 0.7 to 0.10 carry over; an older version than this does not read the new ones.
+
 ## 0.10-dev
 
 - **Fuller MIDI,** with a page of its own at the end of GLO's.

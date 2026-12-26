@@ -2,7 +2,7 @@
 /* The FM-1's own settings, GLO pages 4 and 5, and the screen's colors. Part of app.c, before its controls.
  * The schemes are Base16's (github.com/tinted-theming/schemes), but WORKSHOP, HIGH DARK and PAPER; their greys and accents
  * are moved until every one keeps to what theme_fails checks: small print has to be read. (Pleroma's way) */
-enum { S_THEME, S_LARGE, S_LOWMO, S_GLOW, S_TUNE, S_CH, S_SCREEN, S_HOLD, S_TOUCH, S_BEND, S_WHEEL, S_CLOCK, SET_NP };       /* append only: they are kept in this order */
+enum { S_THEME, S_LARGE, S_LOWMO, S_GLOW, S_TUNE, S_CH, S_SCREEN, S_HOLD, S_TOUCH, S_BEND, S_WHEEL, S_CLOCK, S_CUES, S_EARS, S_REST, SET_NP };       /* append only: they are kept in this order */
 static const lossy_param_t SET_PARAM[SET_NP] = {
     [S_THEME] = {"setup.theme", "THEME", "The screen's colors. HIGH DARK and PAPER are the clearest.", 0, 7, 0, "WORKSHOP|GRUVBOX|NORD|OCEAN|SOLARIZED|TOMORROW|HIGH DARK|PAPER"},
     [S_LARGE] = {"setup.large_print", "LARGE PRINT", "Stays on. Hold GLO for the pictures; hold SEL for the words.", 0, 1, 0, "OFF|ON"},
@@ -16,6 +16,9 @@ static const lossy_param_t SET_PARAM[SET_NP] = {
     [S_BEND] = {"setup.bend", "BEND", "How far a pitch wheel goes, in semitones.", 0, 24, 2, 0},
     [S_WHEEL] = {"setup.wheel", "MOD WHEEL", "VIBRATO wobbles the pitch, BRIGHT opens the filter, LFO brings in the sound's own.", 0, 2, 0, "VIBRATO|BRIGHT|LFO"},
     [S_CLOCK] = {"setup.clock", "CLOCK", "FOLLOW: patterns keep your computer's time, and stop with it. START: they start with it too.", 0, 2, 1, "OWN|FOLLOW|START"},
+    [S_CUES] = {"setup.sound_cues", "SOUND CUES", "Quiet tones for your hands. MIDDLES: a knob's middle and ends. ALL: pages and saves too.", 0, 2, 0, "OFF|MIDDLES|ALL"},
+    [S_EARS] = {"setup.ear_comfort", "EAR COMFORT", "Softer highs, no whistling filter, lower and rounder peaks.", 0, 1, 0, "OFF|ON"},
+    [S_REST] = {"setup.break", "EAR BREAK", "A reminder to rest your ears, after so many minutes of playing.", 0, 3, 0, "OFF|20 MIN|30 MIN|45 MIN"},
 };
 typedef struct { uint32_t bg, line, dim, gray, fg, hi, warn, v[LOSSY_VOICES]; } theme_t;     /* ground, cards, marks, labels, text, accent, warnings, voices */
 static const theme_t THEMES[] = {

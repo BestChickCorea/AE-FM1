@@ -7,7 +7,7 @@
 #define APP_NAME "AE FM1"                /* plain letters: USB, the crash screen, the screen reader. The screen's own titles join the A and E */
 #define APP_SPLASH                       /* the start screen, with that letter */
 #ifndef APP_VERSION
-#define APP_VERSION "0.10-dev"
+#define APP_VERSION "0.11-dev"
 #endif
 #define APP_SPLASH_RGB RGB(255, 157, 77)
 #define APP_BLOCK 128u                   /* 2.9 ms: four control steps */

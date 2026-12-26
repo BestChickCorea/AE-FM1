@@ -130,7 +130,7 @@ const kept = f => async (args, say) => { const back = await keep(); let r, after
 
 const LEAVE = 'setup.screen';
 const WALK = { HOME: ['AE FM1'], EDIT: ['OSCILLATORS', 'OSCILLATORS', 'OSCILLATORS'], ENV: ['FILTER', 'FILTER', 'FILTER ENVELOPE', 'AMP ENVELOPE'], LFO: ['LFO'],
-  SEQ: ['VOICES', 'VOICES'], FX: ['CHORUS AND DELAY', 'REVERB'], GLO: ['THE BOARD', 'SUPPLY AND DRIFT', 'LOAD', 'SETTINGS', 'SETTINGS', 'TOUCH', 'MIDI'], ARP: ['ARPEGGIO', 'CHORDS', 'EUCLID', 'TURING', 'HOLD'] };
+  SEQ: ['VOICES', 'VOICES'], FX: ['CHORUS AND DELAY', 'REVERB'], GLO: ['THE BOARD', 'SUPPLY AND DRIFT', 'LOAD', 'SETTINGS', 'SETTINGS', 'TOUCH', 'MIDI', 'COMFORT'], ARP: ['ARPEGGIO', 'CHORDS', 'EUCLID', 'TURING', 'HOLD'] };
 const FIRST = { ARP: 'pattern.play' };                                     /* (opens where it was left) */
 const checkPages = kept(async (_, say) => {
   const bad = [];

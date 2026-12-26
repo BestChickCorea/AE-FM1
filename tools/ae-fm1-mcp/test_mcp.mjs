@@ -26,7 +26,7 @@ check((await rpc('tools/call', { name: 'nonsense' })).error.code === -32602, 'an
 
 await tool('fm1_status', {}, /Sound: F02 THRIFT PAD\. The same kind[^\n]*\nPage: AE FM1\. Octave 0\. Buttons lit: HOME\.[^]*PLAY is stopped: ARP at 110 BPM[^]*Both cores/);
 await tool('read_screen', {}, /^F02 THRIFT PAD\. AE FM1\. K1 CONDITION 92\./);
-check((await tool('list_parameters', {}, /osc\.wave1[^]*osc\.start[^]*turing\.rate[^]*setup\.theme[^]*setup\.hold/)).split('\n').length === 80, 'every control listed');
+check((await tool('list_parameters', {}, /osc\.wave1[^]*osc\.start[^]*turing\.rate[^]*setup\.theme[^]*setup\.hold/)).split('\n').length === 83, 'every control listed');
 await tool('list_parameters', { search: 'proximity' }, /^macro\.proximity \(PROXIMITY\): 46 now\. 0 to 127\./);
 await tool('list_parameters', { search: 'zebra' }, /Nothing matches/, { fails: true });
 await tool('set_parameters', { changes: [{ name: 'osc.wave1', value: 'saw' }, { name: 'board.layout', value: 'cramped' }, { name: 'filter.cutoff', value: 500 }, { name: 'osc.semitone', value: '-12' }] },
@@ -62,9 +62,9 @@ await tool('silence', {}, /Silent/);
 await tool('press_button', { button: 'OCT+' }, /OCTAVE 1/);
 await tool('set_parameters', { changes: [{ name: 'filter.cutoff', value: 33 }, { name: 'macro.condition', value: 77 }] }, /33/);
 const B = 'THRIFT PAD is back as it was, unsaved changes included[^]*\\nNo problems\\.$';
-await tool('check_pages', {}, new RegExp(`^Every page button pressed[^]*\\(33 pages\\)[^]*${B}`));
+await tool('check_pages', {}, new RegExp(`^Every page button pressed[^]*\\(34 pages\\)[^]*${B}`));
 await tool('check_knobs', {}, new RegExp(`knobs on their pages[^]*${B}`));
-await tool('check_controls', {}, new RegExp(`^79 controls[^]*${B}`));
+await tool('check_controls', {}, new RegExp(`^82 controls[^]*${B}`));
 await tool('check_lights', {}, new RegExp(B));
 await tool('check_edits', {}, new RegExp(B));
 await tool('check_notes', {}, new RegExp(B));

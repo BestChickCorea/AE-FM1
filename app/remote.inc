@@ -42,7 +42,7 @@ static void w_screen(void)               /* the same things in the same order as
     const uint32_t at = page_of(ui.page, &of);
     char t[40];
     if (ui.saving)
-        slot_tag(NSOUNDS + ui.to, t), wt("SAVE TO "), wt(t), wt(" "), wt(slot_name(NSOUNDS + ui.to));
+        slot_tag(NSOUNDS + ui.to, t), wt("SAVE TO "), wt(t), wt(" "), wt(slot_name(NSOUNDS + ui.to)), wt(". NAME: "), wt(ui.nm), wt(". K1 PLACE "), wn(ui.nm_at + 1u), wt(". K2 LETTER "), t[0] = ui.nm[ui.nm_at] > ' ' ? ui.nm[ui.nm_at] : '_', t[1] = 0, wt(t), wt(ui.nm_type ? ". K3 CLEAR. K4 KEYS TYPE" : ". K3 CLEAR. K4 KEYS PLAY");
     else if (now < ui.msg_until)
         wt(ui.msg[0]), wt(" "), wt(ui.msg[1]);
     else

@@ -1,0 +1,164 @@
+# COMFORT and naming: sound cues, ear comfort, the break, and a sound's name given on the FM-1
+wait 2500
+expect cues 0
+tap GLO
+wait 40
+expect cues 0
+tap GLO
+wait 40
+tap GLO
+wait 40
+tap GLO
+wait 40
+tap GLO
+wait 40
+tap GLO
+wait 40
+tap GLO
+wait 40
+tap GLO
+wait 40
+expect page 25
+shot ease.png
+turn K1 2
+wait 300
+expect setup.sound_cues 2
+expect cue 3
+turn K1 1
+wait 300
+expect cue 2
+turn K2 1
+wait 1700
+expect setup.ear_comfort 1
+tap HOME
+wait 300
+expect cue 3
+tap SEL
+wait 600
+tap OCT+
+wait 300
+expect cue 2
+tap OCT-
+wait 300
+expect cue 1
+# the name: by the knobs
+tap SAVE
+wait 60
+turn K3 1
+wait 60
+turn K2 2
+wait 60
+turn K1 1
+wait 60
+turn K2 27
+wait 60
+shot name_knobs.png
+# and by the keys, which make no sound then
+turn K4 1
+wait 60
+turn K3 1
+wait 60
+key 13 down
+wait 40
+key 13 up
+wait 40
+key 8 down
+wait 40
+key 8 up
+wait 40
+key 6 down
+wait 40
+key 6 up
+wait 40
+key 7 down
+wait 40
+key 7 up
+wait 40
+key 19 down
+wait 40
+key 19 up
+wait 40
+key 26 down
+wait 40
+key 26 up
+wait 40
+key 1 down
+wait 40
+key 1 up
+wait 40
+key 20 down
+wait 40
+key 20 up
+wait 40
+key 18 down
+wait 40
+key 18 up
+wait 40
+key 18 down
+wait 40
+key 18 up
+wait 40
+expect voices 0
+tap OCT-
+wait 60
+shot name_keys.png
+press GLO
+wait 1000
+shot name_large.png
+release GLO
+wait 60
+tap SAVE
+wait 60
+wait 1
+expect slot 34
+key 5 down
+wait 200
+expect voices 1
+key 5 up
+wait 9000
+expect cue 4
+expect unwritten 0
+shot named.png
+reboot
+wait 2500
+expect slot 34
+expect setup.sound_cues 2
+expect setup.ear_comfort 1
+shot named2.png
+# left without saving: the name is as it was
+tap SAVE
+wait 60
+turn K3 1
+tap HOME
+wait 60
+expect cue 3
+shot unnamed.png
+# the break, after twenty minutes of notes
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+turn K3 1
+wait 2000
+expect setup.break 1
+key 5 down
+wait 1140000
+expect break 0
+wait 61000
+expect break 1
+shot break.png
+key 5 up
+wait 9000
+expect voices 0

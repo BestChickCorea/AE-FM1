@@ -45,9 +45,11 @@ typedef struct {
     int8_t m10;                          /* the tenth setting. (Up to 0.9 it ended here: 32 bytes, still read) */
     uint8_t soft7[7], hard7[7];          /* each of the top 7 keys for itself; 0 not taught */
     int8_t m11[2];                       /* the eleventh and twelfth. The last three are version 2's: 0 before */
+    int8_t m13[16];                      /* those after it: 0 is OFF for every one. (Up to 0.10 it ended before them: 48 bytes) */
 } settings_t;
 #define SET_OLD 32
-_Static_assert(sizeof(settings_t) == 48u && sizeof(settings_v1_t) != SET_OLD && sizeof(patch_t) % 4u == 0u, "stored sizes: a change needs a new version");
+#define SET_OLD2 48
+_Static_assert(sizeof(settings_t) == 64u && sizeof(settings_v1_t) != SET_OLD && sizeof(settings_v1_t) != SET_OLD2 && sizeof(patch_t) % 4u == 0u, "stored sizes: a change needs a new version");
 
 #define GEN_MAGIC 0x31474541u            /* "AEG1" */
 typedef struct { uint32_t magic; uint8_t n, p[GEN_NP], rsv[1]; } gen_kept_t;      /* what PLAY plays, kept by itself */
@@ -56,8 +58,9 @@ static PLAT_POOL lossy_fxmem_t fxmem;
 static PLAT_POOL lossy_t eng;
 static PLAT_POOL patch_t user[NUSER];
 static settings_t set;
-static int8_t *set_v(uint32_t i) { return i < 8u ? &set.s8[i] : i == 8u ? &set.t9 : i == 9u ? &set.m10 : &set.m11[i - 10u]; }
+static int8_t *set_v(uint32_t i) { return i < 8u ? &set.s8[i] : i == 8u ? &set.t9 : i == 9u ? &set.m10 : i < 12u ? &set.m11[i - 10u] : &set.m13[i - 12u]; }
 #define SET_V(i) (*set_v(i))
+#include "cue.inc"
 static int heat_stays(void);              /* screen.inc */
 static void touch_teach(void);
 static char name[16];
@@ -148,6 +151,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         if (!handed || plat_cpu2_wait() != 0)
             cpu1_job(0);
         lossy_finish(&eng, a, mix_b, l, r);
+        cue_mix(l, r, LOSSY_STEP);
         for (i = 0; i < LOSSY_STEP; i++) {
             now += (gain - now) * 0.004f;
             lr[2u * (at + i)] = (int32_t)(l[i] * now);
@@ -219,7 +223,7 @@ static int store_obj(uint32_t obj)
 static void save_tick(uint32_t now)
 {
     uint32_t obj;
-    if (!sv.want || sv.held || plat_keys() || plat_buttons() || gen.want || !lossy_quiet(&eng)
+    if (!sv.want || sv.held || plat_keys() || plat_buttons() || gen.want || !lossy_quiet(&eng) || !cue_quiet()
         || ms_since(now, sv.touched) < (sv.want >> OBJ_USER & 1u ? SAVE_STILL : KEEP_STILL) || (sv.retry && (int32_t)(now - sv.retry) < 0)) {
         sv.dark_at = 0;
         return;
@@ -234,7 +238,7 @@ static void save_tick(uint32_t now)
     obj = sv.want >> OBJ_USER & 1u ? OBJ_USER : sv.want >> OBJ_SETTINGS & 1u ? OBJ_SETTINGS : OBJ_GEN;     /* one, then look again: a key may be down by now */
     if (store_obj(obj)) {
         sv.retry = (now + 5000u) | 1u;
-        app_say("NOT SAVED YET", "TRYING AGAIN SOON");
+        app_say("NOT SAVED YET", "TRYING AGAIN SOON"), cue(CUE_NO, 0);
         return;
     }
     sv.retry = 0;
@@ -242,7 +246,7 @@ static void save_tick(uint32_t now)
     sv.done++;
     if (obj == OBJ_USER && sv.tell) {
         sv.tell = 0;
-        app_say("SAVED", "SAFE TO SWITCH OFF");
+        app_say("SAVED", "SAFE TO SWITCH OFF"), cue(CUE_DONE, 0);
     }
 }
 
@@ -265,6 +269,7 @@ static void setup_apply(void)
     midi_ch = (uint8_t)SET_V(S_CH);
     eng.tune = (float)SET_V(S_TUNE) * 0.01f;
     eng.touch = SET_V(S_TOUCH) != 0;
+    eng.ease = SET_V(S_EARS) != 0;
     eng.bend_range = (float)SET_V(S_BEND), eng.wheel_to = (uint8_t)SET_V(S_WHEEL);
     gen.follow = (uint8_t)SET_V(S_CLOCK);
     theme_set((uint32_t)SET_V(S_THEME));
@@ -406,9 +411,9 @@ static void storage_load(void)
     const int n = plat_store_load(OBJ_SETTINGS, &k, sizeof k);
     uint32_t i;
     memset(&set, 0, sizeof set);
-    if (n == SET_OLD)
-        memset((uint8_t *)&k + SET_OLD, 0, sizeof k - SET_OLD);
-    if ((n == (int)sizeof k.v2 || n == SET_OLD) && k.v2.magic == SET_MAGIC && (k.v2.version == 1u || k.v2.version == 2u)) {
+    if (n == SET_OLD || n == SET_OLD2)
+        memset((uint8_t *)&k + n, 0, sizeof k - (uint32_t)n);
+    if ((n == (int)sizeof k.v2 || n == SET_OLD || n == SET_OLD2) && k.v2.magic == SET_MAGIC && (k.v2.version == 1u || k.v2.version == 2u)) {
         set = k.v2;
         if (set.version == 1u)
             for (i = S_BEND; i <= S_CLOCK; i++)
@@ -480,7 +485,7 @@ void app_backup_restored(void)
 }
 
 /* --------------------------------------------------------------------- UI --- */
-enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, PG_ARP, PG_CHORDS, PG_EUCLID, PG_TURING, PG_HOLD, PG_LOOK, PG_SETUP, PG_TOUCH, PG_MIDI, NPAGES };
+enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, PG_ARP, PG_CHORDS, PG_EUCLID, PG_TURING, PG_HOLD, PG_LOOK, PG_SETUP, PG_TOUCH, PG_MIDI, PG_EASE, NPAGES };
 #define NIL 0xFFu
 static const struct { const char *name; uint8_t btn, id[4]; const char *what; } PAGE[NPAGES] = {
     [PG_HOME] = {"AE FM1", B_HOME, {LP_CONDITION, LP_RAIL, LP_BIAS, LP_PROXIMITY}, "How worn, how starved, how bruised, how crowded."},
@@ -506,7 +511,8 @@ static const struct { const char *name; uint8_t btn, id[4]; const char *what; } 
     [PG_LOOK] = {"SETTINGS", B_GLO, {S(S_THEME), S(S_LARGE), S(S_LOWMO), S(S_GLOW)}, "How the FM-1 looks. SEL + GLO comes straight here."},
     [PG_SETUP] = {"SETTINGS", B_GLO, {S(S_TUNE), S(S_SCREEN), S(S_HOLD), NIL}, "Kept when you switch off. GLO again: your touch."},
     [PG_TOUCH] = {"TOUCH", B_GLO, {S(S_TOUCH), NIL, NIL, NIL}, "Louder and brighter the harder you press. REC: teach it your touch. GLO: MIDI."},
-    [PG_MIDI] = {"MIDI", B_GLO, {S(S_CH), S(S_BEND), S(S_WHEEL), S(S_CLOCK)}, "Bend, mod wheel, pedal and clock, from a keyboard or a computer. GLO: the board."},
+    [PG_MIDI] = {"MIDI", B_GLO, {S(S_CH), S(S_BEND), S(S_WHEEL), S(S_CLOCK)}, "Bend, mod wheel, pedal and clock, from a keyboard or a computer. GLO: comfort."},
+    [PG_EASE] = {"COMFORT", B_GLO, {S(S_CUES), S(S_EARS), S(S_REST), NIL}, "For ears, and for hands without eyes. GLO: the board."},
     [PG_HOLD] = {"HOLD", B_ARP, {NIL, NIL, NIL, NIL}, "PLAY holds your last chord, so both hands are free for the knobs."},
     [PG_LOAD] = {"LOAD", B_GLO, {NIL, NIL, NIL, NIL}, "Pick STRESS TEST, then PLAY: six notes held. REC restarts the peak. GLO: settings."},
 };
@@ -527,6 +533,10 @@ static int slow_filter(void)             /* a quick amp attack, hidden by the fi
 static uint32_t hold_ms(void) { return SET_V(S_HOLD) == 0 ? 350u : SET_V(S_HOLD) == 1 ? 600u : 1000u; }
 static struct {
     uint8_t page, redraw, saving, to, touched, glo_used, zoom;
+    char nm[16];                         /* the name being given, on the save screen; its cursor; the keys type; untouched yet */
+    uint8_t nm_at, nm_type, nm_new;
+    uint32_t typed;                      /* keys down that typed */
+    uint32_t played, still, rest_at;     /* EAR BREAK: ms of notes, of quiet since, the last look */
     uint8_t vel;                         /* the last key's, 0 none yet */
     uint32_t peak, late0;                /* the LOAD page's */
     uint32_t big_until, glo_at, keys, btn, msg_until, drawn;
@@ -621,10 +631,83 @@ static void say_page(void)
     ann_say(t, 0, ANN_NOW);
 }
 static int large(void) { return (SET_V(S_LARGE) != 0) != (ui.zoom != 0); }      /* large print: the setting, or while GLO is held; both: the pictures */
+/* THE NAME, on the save screen: K1 the place, K2 its letter, K3 clears, K4 lets the keys type: A to Z, then space, with OCT-
+ * to take one back. The first letter typed starts the name afresh */
+static const char LETTERS[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.&+/'";
+#define NAME_N 15
+static void name_say(void)
+{
+    const char c[2] = {ui.nm[ui.nm_at] ? ui.nm[ui.nm_at] : ' ', 0};
+    ui.redraw = 1;
+    ann_say(c[0] == ' ' ? "SPACE" : c, 0, ANN_NOW);
+}
+static void name_put(char c)             /* at the cursor, what lies before it filled in */
+{
+    uint32_t i;
+    for (i = 0; i < ui.nm_at; i++)
+        if (!ui.nm[i])
+            ui.nm[i] = ' ';
+    ui.nm[ui.nm_at] = c;
+}
+static void name_open(void)
+{
+    copy_name(ui.nm, is_empty() ? "MY SOUND" : name);
+    ui.nm_at = 0, ui.nm_type = 0, ui.nm_new = 1;
+}
+static void name_knob(uint32_t k, int32_t d)
+{
+    int32_t i;
+    switch (k) {
+    case 0: ui.nm_at = (uint8_t)clamp(ui.nm_at + d, 0, NAME_N - 1); break;
+    case 1:
+        for (i = (int32_t)sizeof LETTERS - 2; i && LETTERS[i] != ui.nm[ui.nm_at]; i--) ;
+        i = clamp(i + d, 0, (int32_t)sizeof LETTERS - 2);
+        name_put(LETTERS[i]), ui.nm_new = 0;
+        break;
+    case 2: memset(ui.nm, 0, sizeof ui.nm), ui.nm_at = 0; break;
+    default: ui.nm_type = d > 0; break;
+    }
+    if (k < 2u)
+        name_say();
+    else
+        ui.redraw = 1, ann_say(k == 2u ? "CLEARED" : ui.nm_type ? "KEYS TYPE" : "KEYS PLAY", 0, ANN_NOW);
+}
+static void name_type(uint32_t k)        /* key k of the 27; NKEYS: back one */
+{
+    if (k >= NKEYS) {
+        if (ui.nm_at && (ui.nm_at < NAME_N - 1 || !ui.nm[ui.nm_at]))
+            ui.nm_at--;
+        ui.nm[ui.nm_at] = 0;
+        ui.nm_new = 0;
+    } else {
+        if (ui.nm_new)
+            memset(ui.nm, 0, sizeof ui.nm), ui.nm_at = 0, ui.nm_new = 0;
+        name_put(k < 26u ? (char)('A' + k) : ' ');
+        name_say();
+        ui.nm_at = (uint8_t)clamp(ui.nm_at + 1, 0, NAME_N - 1);
+    }
+    ui.redraw = 1;
+}
+static const char *name_done(void)       /* without the spaces round it */
+{
+    static char t[16];
+    uint32_t i = 0, n;
+    while (ui.nm[i] == ' ')
+        i++;
+    copy_name(t, ui.nm + i);
+    for (n = 0; t[n]; n++) ;
+    while (n && t[n - 1u] == ' ')
+        t[--n] = 0;
+    return n ? t : "MY SOUND";
+}
 static void go(uint32_t pg)
 {
     if (pg >= PG_ARP && pg <= PG_HOLD)   /* the page shown is what PLAY plays */
         param(G(GEN_MODE), (int32_t)(pg - PG_ARP));
+    {
+        uint32_t of;
+        cue(CUE_PAGE, page_of(pg, &of));
+    }
     ui.page = (uint8_t)pg; ui.touched = NIL; ui.big_until = 0; ui.redraw = 1;
     if (large()) {                       /* (its name is not on the page then) */
         uint32_t of;
@@ -657,7 +740,17 @@ static void turn(uint32_t id, int32_t d)
             if ((eng.p[id] < AT[i] && eng.p[id] + d >= AT[i]) || (eng.p[id] > AT[i] && eng.p[id] + d <= AT[i]))
                 d = AT[i] - eng.p[id], rest = now + 220u;
     }
-    param(id, clamp(val(id) + d, q->lo, hi));
+    {
+        const int32_t was = val(id);
+        int32_t v1;
+        param(id, clamp(was + d, q->lo, hi)), v1 = val(id);
+        if (id == S(S_CUES) && v1 != was)
+            cue(v1 == 2 ? CUE_PAGE : CUE_MIDDLE, 1);             /* what it sounds like */
+        else if (v1 == was && (v1 == q->lo || v1 == hi))
+            cue(CUE_END, 0);
+        else if (v1 != was && ((!v1 && q->lo < 0) || (id == LP_MIX && v1 == 64) || ((id == LP_WAVE1 || id == LP_WAVE2) && (v1 == LW_TRI || v1 == LW_SAW))))
+            cue(CUE_MIDDLE, 0);
+    }
     ui.touched = (uint8_t)id;
     ui.big_until = now + BIG_MS;
     ui.redraw = 1;
@@ -731,8 +824,14 @@ static void press(uint32_t b, int sh)
     switch (b) {
     case B_SEL: return;
     case B_OCTDN: case B_OCTUP:
+        if (ui.saving && ui.nm_type) {
+            if (b == B_OCTDN)
+                name_type(NKEYS);
+            return;
+        }
         set.octave = (int8_t)clamp(set.octave + (b == B_OCTUP ? 1 : -1), -2, 2);
         save_ask(OBJ_SETTINGS);
+        cue(!set.octave ? CUE_MIDDLE : CUE_END, 0);
         num(set.octave, t);
         app_say("OCTAVE", t);
         return;
@@ -779,11 +878,12 @@ static void press(uint32_t b, int sh)
                     ui.to = (uint8_t)i;
                     break;
                 }
+            name_open();
             ui.redraw = 1;
-            ann_say("SAVE. SELECT A PLACE, THEN SAVE AGAIN", 0, ANN_NOW);
+            ann_say("SAVE. SELECT A PLACE, KNOBS 1 AND 2 THE NAME, THEN SAVE AGAIN", 0, ANN_NOW);
         } else {
             ui.saving = 0;
-            save_to(ui.to, is_empty() ? "MY SOUND" : name);
+            save_to(ui.to, name_done());
             app_say("KEPT", "SAVED ONCE IT IS SILENT");
         }
         return;
@@ -799,7 +899,7 @@ static void press(uint32_t b, int sh)
             comparing = 1;
             app_say("A: AS SAVED", "SEL + FX SWITCHES");
         } else
-            app_say("NOTHING TO COMPARE", "NO EDIT YET");
+            app_say("NOTHING TO COMPARE", "NO EDIT YET"), cue(CUE_NO, 0);
         return;
     case B_SEQ:
         if (!sh)
@@ -915,6 +1015,7 @@ static void teach_done(void)
     ok = b >= a + TEACH_GAP;
     if (ok)
         set.soft[top] = (uint8_t)a, set.hard[top] = (uint8_t)b, save_ask(OBJ_SETTINGS);
+    cue(ok ? CUE_DONE : CUE_NO, 0);
     app_say(ok ? "LEARNED" : "TOO ALIKE", !ok ? "REC: TRY AGAIN" : top ? "EACH OF THE TOP 7" : "THE LOWER KEYS");
 }
 static void teach_note(uint32_t k, uint32_t raw)
@@ -938,7 +1039,7 @@ static void teach_note(uint32_t k, uint32_t raw)
         return;
     }
     teach.n = 0, memset(teach.c, 0, sizeof teach.c), teach.on = 2;
-    app_say("NOW PLAY HARD", top ? "THE SAME 7, TWICE EACH" : "THE SAME 8 NOTES");
+    cue(CUE_PAGE, 5), app_say("NOW PLAY HARD", top ? "THE SAME 7, TWICE EACH" : "THE SAME 8 NOTES");
 }
 static uint32_t key_vel(uint32_t k)      /* key k has just gone down */
 {
@@ -1000,12 +1101,20 @@ static void input(void)
     for (k = 0; k < NKEYS; k++) {
         const uint32_t bit = 1u << k;
         if ((keys & bit) && !(ui.keys & bit)) {
+            if (ui.saving && ui.nm_type) {
+                name_type(k), ui.typed |= bit;
+                continue;
+            }
             ui.held[k] = (int8_t)clamp(53 + (int32_t)k + 12 * set.octave, 0, 127);
             ui.held_ch[k] = (uint8_t)chan;
             const uint32_t vel = key_vel(k);
             note_in(ui.held[k], (int32_t)vel);
             plat_midi_send(0x09u | (0x90u | chan) << 8 | (uint32_t)ui.held[k] << 16 | vel << 24, TO_USB);
         } else if (!(keys & bit) && (ui.keys & bit)) {
+            if (ui.typed & bit) {
+                ui.typed &= ~bit;
+                continue;
+            }
             note_in(ui.held[k], 0);
             plat_midi_send(0x08u | (0x80u | (uint32_t)ui.held_ch[k]) << 8 | (uint32_t)ui.held[k] << 16, TO_USB);
         }
@@ -1031,7 +1140,9 @@ static void input(void)
     }
     ui.btn = btn;
     for (k = 0; k < 4u; k++)
-        if ((d = clicks(EN_K1 + k)) && PAGE[ui.page].id[k] != NIL)
+        if ((d = clicks(EN_K1 + k)) && ui.saving)
+            name_knob(k, d);
+        else if (d && PAGE[ui.page].id[k] != NIL)
             turn(PAGE[ui.page].id[k], d), ui.glo_used = 1;
     if ((d = clicks(EN_SELECT))) {
         if (ui.saving)
@@ -1080,6 +1191,10 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "comparing")) *got = comparing;
     else if (!strcmp(what, "latched")) *got = ui.latch;
     else if (!strcmp(what, "unwritten")) *got = sv.want;
+    else if (!strcmp(what, "cue")) *got = (int)cues.last;
+    else if (!strcmp(what, "cues")) *got = (int)cues.asked;
+    else if (!strcmp(what, "break")) *got = !strcmp(ui.msg[0], "EAR BREAK") && plat_ms() < ui.msg_until;
+    else if (!strncmp(what, "name:", 5)) *got = !strcmp(name, what + 5);
     else if (!strcmp(what, "pedal")) *got = gen.pedal;
     else if (!strcmp(what, "bend")) *got = (int)(eng.bend * 100.0f);
     else if (!strcmp(what, "wheel")) *got = (int)(eng.wheel * 127.0f + 0.5f);

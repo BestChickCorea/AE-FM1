@@ -124,6 +124,8 @@ typedef struct {
 } lossy_fx_t;
 
 typedef struct {
+    volatile uint8_t ease;               /* ear comfort: a softer top, no whistling, lower and rounder peaks */
+    float ease_now, ease_l, ease_r;
     volatile uint8_t touch;              /* how hard a note is hit counts, for loudness and brightness, whatever LP_VEL */
     volatile float tune;                 /* the whole synth, in semitones */
     float sr, step_s;                    /* step_s: seconds in a step */

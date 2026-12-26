@@ -426,8 +426,38 @@ static void v_touch(void)                /* the last key, on this player's own s
     t[0] = 0, cat(t, own7(teach.key) ? "THIS KEY'S SOFT " : set.hard[teach.key >= TOP7] ? "YOUR SOFT " : "SOFT "), num(soft_of(teach.key), n), cat(t, n), cat(t, "  HARD "), num(hard_of(teach.key), n), cat(t, n), cat(t, "  THIS "), num(teach.raw, n), cat(t, n);
     cv_text(10, 66, &FONT_XS, t, C_GRAY);
 }
+static void v_ease(void)
+{
+    char t[40] = "", n[12];
+    cv_text(10, 8, &FONT_S, "PLAYING SO FAR", C_GRAY);
+    num((int32_t)(ui.played / 60000u), t), cat(t, " MIN"), cv_text(10, 28, &FONT_L, t, C_WHITE);
+    if (SET_V(S_REST)) {
+        static const uint8_t MIN[4] = {0, 20, 30, 45};
+        t[0] = 0, cat(t, "A BREAK AT "), num(MIN[SET_V(S_REST) & 3], n), cat(t, n), cat(t, " MIN");
+        cv_text(10, 74, &FONT_S, t, C_HI);
+    }
+}
+static void v_name(void)                 /* the save screen: the name, a box a letter */
+{
+    uint32_t i;
+    cv_text(8, 6, &FONT_S, "NAME", C_GRAY);
+    for (i = 0; i < NAME_N; i++) {
+        const int32_t x = 7 + (int32_t)i * 15;
+        const char c[2] = {ui.nm[i], 0};
+        const int at = i == ui.nm_at;
+        cv_rect(x, 32, 14, 26, at ? C_HI : C_LINE);
+        if (c[0] > ' ')
+            centred(x, 14, 36, &FONT_S, c, at ? C_BLACK : C_WHITE);
+    }
+    cv_text(8, 72, &FONT_XS, ui.nm_type ? "THE KEYS ARE A TO Z, THEN SPACE" : "K1 AND K2 CHANGE IT", C_GRAY);
+    cv_text(8, 92, &FONT_XS, ui.nm_type ? "OCT- TAKES ONE BACK" : "OR K4: TYPE IT ON THE KEYS", C_GRAY);
+}
 static void v_page(void)
 {
+    if (ui.saving) {
+        v_name();
+        return;
+    }
     switch (ui.page) {
     case PG_OSC1: case PG_OSC2: case PG_OSC3: v_osc(); break;
     case PG_FILTER: case PG_FILTER2: v_filter(); break;
@@ -437,6 +467,7 @@ static void v_page(void)
     case PG_LOAD: v_load(); break;
     case PG_TOUCH: v_touch(); break;
     case PG_MIDI: v_midi(); break;
+    case PG_EASE: v_ease(); break;
     case PG_ARP: case PG_CHORDS: case PG_EUCLID: case PG_TURING: case PG_HOLD: v_gen(); break;
     case PG_FX1: case PG_FX2:
         wrap_text(12, 14, 216, &FONT_S, 20, 4, ui.page == PG_FX1 ? "The chorus is an old delay chip: dull, a little noisy, its sides not quite alike. Each repeat is darker and thicker."
@@ -575,8 +606,12 @@ static void large_body(uint32_t now)
         slot_tag(NSOUNDS + ui.to, t);
         line(6, 4, 228, 1, "SAVE TO", C_HI);
         line(6, 34, 228, 0, t, C_WHITE);
-        line(6, 74, 228, 0, slot_name(NSOUNDS + ui.to), C_WHITE);
-        words(122, 90, 1, "SELECT chooses. SAVE again saves it. HOME leaves.", C_GRAY);
+        line(100, 40, 130, 2, slot_name(NSOUNDS + ui.to), C_GRAY);
+        line(6, 74, 228, 1, ui.nm[0] ? ui.nm : "NO NAME", C_WHITE);
+        t[0] = 0, cat(t, "LETTER "), num(ui.nm_at + 1, n), cat(t, n), cat(t, ": ");
+        k = (uint32_t)length(t), t[k] = ui.nm[ui.nm_at] > ' ' ? ui.nm[ui.nm_at] : '_', t[k + 1u] = 0;
+        line(6, 106, 228, 1, t, C_HI);
+        words(140, 74, 2, ui.nm_type ? "The keys type A to Z. OCT- takes one back. SAVE saves it." : "K1 and K2 change the name. SELECT: where. SAVE saves it.", C_GRAY);
         return;
     }
     if (ui.sh) {
@@ -676,7 +711,20 @@ static void draw(void)
     v_page();
     cv_blit(0, 24);
     cv_begin(240, 50, C_BLACK);
-    if (now < ui.big_until && ui.touched != NIL)
+    if (ui.saving) {
+        static const char *const LAB[4] = {"PLACE", "LETTER", "CLEAR", "KEYS"};
+        for (k = 0; k < 4u; k++) {
+            const int32_t x = 3 + (int32_t)k * 59;
+            cv_rect(x, 0, 57, 48, C_LINE), centred(x, 57, 3, &FONT_XS, LAB[k], C_GRAY);
+            if (k == 0u)
+                num(ui.nm_at + 1, t);
+            else if (k == 1u)
+                t[0] = ui.nm[ui.nm_at] > ' ' ? ui.nm[ui.nm_at] : '_', t[1] = 0;
+            else
+                t[0] = 0, cat(t, k == 2u ? "TURN" : ui.nm_type ? "TYPE" : "PLAY");
+            centred(x, 57, k < 2u ? 18 : 22, k < 2u ? &FONT_M : &FONT_S, t, C_WHITE);
+        }
+    } else if (now < ui.big_until && ui.touched != NIL)
         big(ui.touched, 0, 50);
     else
         for (k = 0; k < 4u; k++) {
@@ -699,12 +747,15 @@ static void draw(void)
     cv_blit(0, 142);
     cv_begin(240, 48, C_BLACK);
     {
-        if (ui.page == PG_HOME)
+        if (ui.saving)
+            cv_text(8, 0, &FONT_XS, "SAVE A SOUND", C_HI);
+        else if (ui.page == PG_HOME)
             the_name(8, 0, &FONT_AE_XS, &FONT_XS, C_HI);
         else
             cv_text(8, 0, &FONT_XS, PAGE[ui.page].name, C_HI);
-        page_marks();
-        wrap_text(8, 15, 226, &FONT_XS, 15, 2, help_line(now), C_GRAY);
+        if (!ui.saving)
+            page_marks();
+        wrap_text(8, 15, 226, &FONT_XS, 15, 2, ui.saving ? "SELECT chooses where. SAVE again keeps it. HOME leaves it." : help_line(now), C_GRAY);
     }
     cv_blit(0, 192);
 }
@@ -715,6 +766,22 @@ void app_ui_init(void)
     lcd_fill(0, 0, 240, 240, C_BLACK);
     ui.touched = NIL;
     ui.redraw = 1;
+}
+static void rest_tick(uint32_t now)      /* EAR BREAK: time with notes sounding adds up; five quiet minutes are a rest */
+{
+    static const uint8_t MIN[4] = {0, 20, 30, 45};
+    const uint32_t dt = now - ui.rest_at < 1000u ? now - ui.rest_at : 1000u;
+    ui.rest_at = now;
+    if (lossy_active(&eng))
+        ui.played += dt, ui.still = 0;
+    else if ((ui.still += dt) >= 300000u)
+        ui.played = 0;
+    if (SET_V(S_REST) && ui.played >= MIN[SET_V(S_REST) & 3] * 60000u) {
+        ui.played = 0;
+        app_say("EAR BREAK", "REST YOUR EARS A WHILE");
+        ui.msg_until = now + 6000u;
+        cue(CUE_PAGE, 1);
+    }
 }
 void app_frame(void)
 {
@@ -735,6 +802,7 @@ void app_frame(void)
         else if (pc > 20)
             warned = 0;
     }
+    rest_tick(now);
     if (ann_where())
         say_page();
     ann_tick(now);

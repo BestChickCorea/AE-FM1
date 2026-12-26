@@ -2,7 +2,7 @@
 
 An analog-behaving synth for the M-VAVE FM-1, with a circuit board you can crowd. Inspired by Mark Barton's
 [Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
-Version 0.10-dev, in development ([changes](CHANGELOG.md)). It has been tested on one FM-1 up to 0.10-dev.
+Version 0.11-dev, in development ([changes](CHANGELOG.md)). It has been tested on one FM-1 up to 0.10-dev.
 
 The name is written AE FM1 in code, file names and USB.
 
@@ -56,6 +56,12 @@ and hard. OFF, as it comes, plays every note the same.
 
 **MIDI:** pitch bend, mod wheel, sustain pedal and clock, on GLO's last page. With CLOCK on FOLLOW, PLAY's patterns keep your
 computer's time and stop with it; on START they start with it too; OWN leaves them alone.
+
+**Comfort:** on GLO's last page. SOUND CUES are quiet tones for a knob's middle and ends, pages and saves. EAR COMFORT softens the
+highs, keeps the filter from whistling and holds the peaks down. EAR BREAK reminds you to rest after 20, 30 or 45 minutes of
+notes. All of them are off as it comes.
+
+**Naming:** press SAVE, then K1 and K2 change the name a letter at a time, or turn K4 and type it on the keys: A to Z, then space.
 
 **Load page:** press GLO three times. It shows the load now, its peak, whether both cores run, late blocks and audio gaps.
 Pick the last factory sound, STRESS TEST, then press PLAY: on this page it holds six notes.

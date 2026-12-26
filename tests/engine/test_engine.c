@@ -673,9 +673,34 @@ static void t_wheels(void)
     e.wheel = 1; lossy_render(&e, l, r, SEC(0.3)); lossy_render(&e, l, r, SEC(0.2)); open = amp_at(l, SEC(0.2), 2200);
     CHECK(open > 3 * dark, "BRIGHT: the tenth harmonic %.1f times stronger", open / dark);
 }
+static double band(float *x, double lo, double hi) { double f, p = 0; for (f = lo; f < hi; f *= 1.03) { double a = amp_at(x, SEC(0.5), f); p += a * a; } return 10 * log10(p + 1e-20); }
+static void t_ease(void)
+{
+    double low, top, low1, top1; float pk = 0, pk1 = 0, jump = 0; uint32_t i; int k;
+    puts("\nEar comfort");
+    plain(&e, &m, 3); set(&e, LP_CUTOFF, 127); set(&e, LP_WAVE1, LW_SAW); lossy_post_note(&e, 45, 100); lossy_render(&e, l, r, SEC(0.5));
+    lossy_render(&e, l, r, SEC(0.5)); low = band(l, 100, 1000), top = band(l, 9000, 15000);
+    e.ease = 1; lossy_render(&e, l, r, SEC(0.5));
+    for (i = 1; i < SEC(0.2); i++) jump = fmaxf(jump, fabsf(l[i] - l[i - 1]));
+    lossy_render(&e, l, r, SEC(0.5)); low1 = band(l, 100, 1000), top1 = band(l, 9000, 15000);
+    CHECK(fabs(low1 - low + 3) < 0.6 && top1 - top < -6.5, "the lows %.1f dB, the highs %.1f", low1 - low, top1 - top);
+    e.ease = 0; lossy_render(&e, l, r, SEC(0.5));
+    CHECK(e.ease_now == 0, "off again: wholly out of the way");
+    for (k = 0; k < 2; k++) {
+        lossy_init(&e, &m, (float)SR, 5); e.ease = (uint8_t)k; set(&e, LP_LEVEL, 127); set(&e, LP_RES, 127); set(&e, LP_DRIVE, 100);
+        for (i = 0; i < 6; i++) lossy_post_note(&e, 45 + 5 * (int)i, 127);
+        lossy_render(&e, l, r, SEC(1)); lossy_render(&e, l, r, SEC(1));
+        for (i = 0; i < SEC(1); i++) { float q = fabsf(l[i]); if (k) pk1 = fmaxf(pk1, q); else pk = fmaxf(pk, q); }
+    }
+    CHECK(pk1 <= 0.75f && pk1 < pk, "everything up: the peak is %.2f with it, %.2f without", pk1, pk);
+    plain(&e, &m, 3); set(&e, LP_RES, 127); set(&e, LP_CUTOFF, 90); set(&e, LP_OSC_LEVEL, 0); lossy_post_note(&e, 57, 100); lossy_render(&e, l, r, SEC(1.0));
+    low = 0; for (i = 0; i < SEC(1); i++) low += l[i] * l[i];
+    e.ease = 1; lossy_render(&e, l, r, SEC(1)); lossy_render(&e, l, r, SEC(1)); low1 = 0; for (i = 0; i < SEC(1); i++) low1 += l[i] * l[i];
+    CHECK(low1 < low * 1e-3, "the filter no longer sings by itself (%.0f dB)", 10 * log10((low1 + 1e-20) / (low + 1e-20)));
+}
 int main(void)
 {
-    t_clean(); t_seed(); t_filter(); t_bias(); t_drift(); t_rail(); t_board(); t_chip(); t_waves(); t_attack(); t_hand(); t_touch(); t_wheels(); t_play(); t_cores(); t_alias();
+    t_clean(); t_seed(); t_filter(); t_bias(); t_drift(); t_rail(); t_board(); t_chip(); t_waves(); t_attack(); t_hand(); t_touch(); t_wheels(); t_ease(); t_play(); t_cores(); t_alias();
     printf("\n%d checks, %d failed\n", checks, bad);
     return bad != 0;
 }
