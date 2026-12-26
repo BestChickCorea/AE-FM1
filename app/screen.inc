@@ -191,6 +191,27 @@ static void v_voices(void)               /* each voice: how loud, how warm, how 
         }
     }
 }
+/* THE CHIP'S SENSOR, a measurement so far: its raw reading and the reference's, and what they were as the FM-1 warmed. It drives
+ * nothing. Tenths of a count. */
+#define CHIP_N 16u
+static const uint8_t CHIP_MIN[CHIP_N] = {0, 1, 2, 3, 4, 6, 8, 10, 13, 16, 20, 25, 30, 40, 50, 60};
+static struct { int16_t t[CHIP_N], ref[CHIP_N]; uint32_t n, t0; } chip;
+static int32_t chip_now(uint32_t what) { const int32_t v = plat_chip_raw(what); return v < 0 ? -1 : (v * 10 + 16) / 32; }
+static void chip_step(uint32_t now)
+{
+    const int32_t a = chip_now(0), b = chip_now(1);
+    if (a < 0 || b < 0)
+        return;
+    if (!chip.n)
+        chip.t0 = now;
+    if (chip.n < CHIP_N && now - chip.t0 >= CHIP_MIN[chip.n] * 60000u)
+        chip.t[chip.n] = (int16_t)a, chip.ref[chip.n] = (int16_t)b, chip.n++;
+}
+static void tenths(char *t, int32_t v)
+{
+    char n[12];
+    num(v / 10, n), cat(t, n), cat(t, "."), num(v % 10, n), cat(t, n);
+}
 static void v_load(void)                 /* how hard the FM-1 is working: the number the browser can't give */
 {
     char t[40] = "", n[12];
@@ -202,12 +223,18 @@ static void v_load(void)                 /* how hard the FM-1 is working: the nu
     t[0] = 0, cat(t, two_cores && plat_cpu2_on() ? "2 CORES" : "1 CORE");
     if (two_cores && !plat_cpu2_on())
         cat(t, " (SECOND GAVE UP: "), num(plat_cpu2_gave_up(), n), cat(t, n), cat(t, ")");
-    cv_text(10, 48, &FONT_S, t, two_cores && plat_cpu2_on() ? C_GRAY : th_warn);
+    cv_text(10, 40, &FONT_S, t, two_cores && plat_cpu2_on() ? C_GRAY : th_warn);
     t[0] = 0, cat(t, "VOICES "), num((int32_t)lossy_active(&eng), n), cat(t, n), cat(t, "   LATE "), num((int32_t)(late - ui.late0), n), cat(t, n);
     cat(t, "   GAPS "), num((int32_t)plat_xruns(), n), cat(t, n);
-    cv_text(10, 70, &FONT_S, t, C_GRAY);
+    cv_text(10, 58, &FONT_S, t, C_GRAY);
     t[0] = 0, cat(t, "CLOCK "), num((int32_t)(khz / 1000u), n), cat(t, khz ? n : "?"), cat(t, " MHZ   STACK 2 "), num((int32_t)plat_cpu2_stack(), n), cat(t, n);
-    cv_text(10, 92, &FONT_S, t, C_GRAY);
+    cv_text(10, 76, &FONT_S, t, C_GRAY);
+    t[0] = 0;
+    if (chip.n)
+        cat(t, "CHIP "), tenths(t, chip_now(0)), cat(t, "  WAS "), tenths(t, chip.t[0]), cat(t, "  REF "), tenths(t, chip_now(1));
+    else
+        cat(t, "CHIP SENSOR: NOT READ");
+    cv_text(10, 96, &FONT_S, t, C_HI);
 }
 static void chord_text(int32_t y, uint32_t face)       /* HOLD's: the notes' names, in one line or two */
 {
@@ -581,6 +608,7 @@ void app_frame(void)
     const uint32_t now = plat_ms(), busy = (now < ui.big_until) | (uint32_t)(now < ui.msg_until) << 1;
     const int moving = ui.page == PG_HOME || ui.page >= PG_BOARD || ui.page == PG_VOICE || ui.page == PG_VOICE2 || ui.page == PG_LFO;
     input();
+    chip_step(now);
     ui.peak = plat_cpu_pct() > ui.peak ? plat_cpu_pct() : ui.peak;
     if (gen.moved)
         gen.moved = 0, ui.redraw = 1, save_ask(OBJ_GEN);

@@ -11,6 +11,7 @@ import path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { Updater, unpack7 } from "../base/web/fm1ota.js";
 import { productOf, logicalImage, checkUfw } from "../base/web/fm1pkg.js";
+const version = (await import("node:fs")).readFileSync(new URL("../app/app.h", import.meta.url), "utf8").match(/APP_VERSION "([^"]+)"/)[1];
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM || import.meta.url)("playwright");
 const page_ = path.join(ROOT, "site/AE FM1 Installer.html"), html = fs.readFileSync(page_, "utf8");
@@ -74,7 +75,7 @@ for (const midi of [true, false]) {
   if (!midi) {
     check(await p.isDisabled("#go"), "a browser without Web MIDI: Install stays off: " + (await p.textContent("#status") + await p.textContent("#alert")).slice(0, 90));
   } else {
-    check(await p.isEnabled("#go") && /Æ FM1 0\.7\.1-dev/.test(await p.textContent("#status")), "opened from disk, offline: the package loads, Install is on");
+    check(await p.isEnabled("#go") && (await p.textContent("#status")).includes(`Æ FM1 ${version}`), "opened from disk, offline: the package loads, Install is on");
     const bk = await p.textContent("#bk");
     check(/Earlier ones have run on one FM-1 so far/.test(bk) && /M-Flasher/.test(bk), "it says how little this has run, and when to copy the whole FM-1");
     check(await p.locator("#bk button:visible").count() > 0 && /12 sounds/.test(bk), "it backs up and restores your sounds, settings and patterns");

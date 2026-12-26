@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8-heat1
+
+A measuring build, not a release. It plays as 0.7.1-dev does.
+
+- The LOAD page shows the chip's own temperature sensor as a raw number: now, when the FM-1 was switched on, and the chip's
+  reference. The assistant's read_screen gives the readings taken over the first hour. It drives nothing yet.
+- `tools/patches/chip-temp.patch` adds the reading to AE FM1's copy of fm1-base; `tools/get_base.sh` applies it.
+
 ## 0.7.1-dev
 
 What the first test on an FM-1, through the assistant, and a random player in the simulator found:

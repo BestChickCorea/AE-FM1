@@ -61,6 +61,13 @@ static void w_screen(void)               /* the same things in the same order as
     if (ui.page == PG_LOAD) {
         wt("LOAD "), wn(plat_cpu_pct()), wt("%, PEAK "), wn(ui.peak), wt("%, "), wt(two_cores && plat_cpu2_on() ? "2 CORES" : "1 CORE");
         wt(", VOICES "), wn(lossy_active(&eng)), wt(", LATE "), wn(late - ui.late0), wt(", GAPS "), wn(plat_xruns()), wt(". ");
+        if (chip.n) {                            /* tenths of a count: minute:sensor/reference */
+            wt("CHIP "), wn((uint32_t)chip_now(0)), wt("/"), wn((uint32_t)chip_now(1)), wt(" REG "), wn((uint32_t)plat_chip_raw(2)), wt(">"), wn((uint32_t)plat_chip_raw(3)), wt(" LOG");
+            for (k = 0; k < chip.n; k++)
+                wt(" "), wn(CHIP_MIN[k]), wt(":"), wn((uint32_t)chip.t[k]), wt("/"), wn((uint32_t)chip.ref[k]);
+            wt(".");
+            return;
+        }
     }
     if (now < ui.big_until && ui.touched != NIL)
         value_text(ui.touched, val(ui.touched), t), wt(ctl(ui.touched)->label), wt(" "), wt(t), wt(". ");

@@ -7,12 +7,13 @@
 #define APP_NAME "AE FM1"                /* plain letters: USB, the crash screen, the screen reader. The screen's own titles join the A and E */
 #define APP_SPLASH                       /* the start screen, with that letter */
 #ifndef APP_VERSION
-#define APP_VERSION "0.7.1-dev"
+#define APP_VERSION "0.8-heat1"
 #endif
 #define APP_SPLASH_RGB RGB(255, 157, 77)
 #define APP_BLOCK 128u                   /* 2.9 ms: four control steps */
 #define APP_OVERLOAD
 #define APP_BATTERY_RAW                  /* the battery's reading, for its picture */
+#define APP_CHIP_TEMP                    /* the chip's temperature sensor, raw (tools/patches/chip-temp.patch) */
 #define APP_CPU_KHZ                      /* the clock, for the LOAD page */
 #define APP_SYSEX                        /* the controls and the board over USB (remote.inc) */
 
