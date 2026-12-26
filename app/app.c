@@ -70,6 +70,7 @@ static void note_in(int32_t note, int32_t vel)       /* the main loop's */
     nq_w = nq_w + 1u;
 }
 
+static volatile uint8_t let_go;          /* the render lets every held key go */
 static volatile uint8_t midi_ch;         /* 0: every channel; the settings' */
 static float mix_b[LOSSY_STEP];
 static void cpu1_job(uint32_t arg) { (void)arg; PLAT_FAR(lossy_voices)(&eng, LOSSY_SPLIT, LOSSY_VOICES, mix_b); }
@@ -93,6 +94,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             gen.down[0] = gen.down[1] = gen.down[2] = gen.down[3] = 0;
             lossy_all_off(&eng);
         }
+    }
+    if (let_go) {
+        let_go = 0;
+        for (i = 0; i < 128u; i++)
+            if (gen.down[i >> 5] >> (i & 31u) & 1u)
+                gen_note(&gen, &eng, gen_p, (int32_t)i, 0);
     }
     while (nq_r != nq_w) {
         gen_note(&gen, &eng, gen_p, nq_note[nq_r % NQ], nq_vel[nq_r % NQ]);
@@ -159,7 +166,11 @@ static uint32_t ms_since(uint32_t now, uint32_t t)
 #define KEEP_STILL 3000u                 /* where you are, and the settings: not at every click of a knob */
 #define SAVE_DARK 12u
 static struct { uint8_t want, held, tell; uint32_t dark_at, touched, retry, done; } sv;
-static void save_ask(uint32_t obj) { sv.want |= (uint8_t)(1u << obj); }
+static void save_ask(uint32_t obj)       /* (whoever asked, a hand or a computer: the wait begins again) */
+{
+    sv.want |= (uint8_t)(1u << obj);
+    sv.touched = plat_ms(), sv.dark_at = 0;
+}
 static int store_obj(uint32_t obj)
 {
     if (obj == OBJ_GEN) {
@@ -242,6 +253,8 @@ static void param(uint32_t id, int32_t v)
             setup_apply();
             if (id == S(S_SCREEN))
                 screen_speed();
+            if (id == S(S_CH))
+                let_go = 1;              /* what was held on the old channel */
         }
         return;
     }
@@ -479,6 +492,7 @@ static struct {
     uint32_t vbtn, vbtn_until;           /* buttons and clicks from the computer (remote.inc) */
     int8_t venc[8];
     int8_t held[NKEYS];
+    uint8_t held_ch[NKEYS];              /* and the channel each went out on */
 } ui;
 
 static void cat(char *d, const char *s)
@@ -618,6 +632,7 @@ static void slot_go(uint32_t s)          /* as SELECT does: an edit you leave wa
     slot_tag(s, t);
     if (waiting && waits_at == s && loaded == s) {
         unsnap(&waits);
+        waiting = 0;                     /* (it is here now: undone by hand, it is gone) */
         app_say(t, "YOUR EDIT IS BACK");
     } else
         app_say(t, name);
@@ -795,11 +810,12 @@ static void input(void)
         const uint32_t bit = 1u << k;
         if ((keys & bit) && !(ui.keys & bit)) {
             ui.held[k] = (int8_t)clamp(53 + (int32_t)k + 12 * set.octave, 0, 127);
+            ui.held_ch[k] = (uint8_t)chan;
             note_in(ui.held[k], 100);
             plat_midi_send(0x09u | (0x90u | chan) << 8 | (uint32_t)ui.held[k] << 16 | 100u << 24, TO_USB);
         } else if (!(keys & bit) && (ui.keys & bit)) {
             note_in(ui.held[k], 0);
-            plat_midi_send(0x08u | (0x80u | chan) << 8 | (uint32_t)ui.held[k] << 16, TO_USB);
+            plat_midi_send(0x08u | (0x80u | (uint32_t)ui.held_ch[k]) << 8 | (uint32_t)ui.held[k] << 16, TO_USB);
         }
     }
     ui.keys = keys;

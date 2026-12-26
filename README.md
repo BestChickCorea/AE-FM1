@@ -2,7 +2,7 @@
 
 An analog-behaving synth for the M-VAVE FM-1, with a circuit board you can crowd. Inspired by Mark Barton's
 [Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
-Version 0.7-dev, in development ([changes](CHANGELOG.md)). Versions 0.3 and 0.4 have run on one FM-1.
+Version 0.7.1-dev, in development ([changes](CHANGELOG.md)). It has been tested on one FM-1 up to 0.7-dev.
 
 The name is written AE FM1 in code, file names and USB.
 
@@ -28,6 +28,7 @@ The name is written AE FM1 in code, file names and USB.
     FM1B_OPEN_TC=PATH_TO_LLVM/bin python3 base/tools/build.py app   # the FM-1 package, with pi32v2-llvm
     tools/make_installer.py                                  # then site/AE FM1 Installer.html
     tools/make_mcpb.sh                                       # then site/AE-FM1.mcpb
+    node tests/monkey.mjs                                    # random playing: nothing stuck, nothing lost
     node tests/quirks.mjs                                    # does each explaining sound do what it says?
     node tools/ae-fm1-mcp/test_mcp.mjs                       # its tests
     node tests/emulator.mjs; node tests/installer.mjs        # both pages in Chrome (Playwright)

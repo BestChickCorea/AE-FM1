@@ -75,7 +75,7 @@ const lossy_param_t LOSSY_PARAM[LP_N] = {
     [LP_WAVE_LEVELS] = C("osc.levels", "WAVE LEVELS", "HOT: as an old chip gives them, the pulse loudest.", "EVEN|HOT", 2, 0),
     [LP_VOICE_ORDER] = C("voice.order", "VOICE ORDER", "Which voice the next note takes.", "NEIGHBORS|SPREAD|FIRST FREE",
                          3, LO_NEIGHBORS),
-    [LP_CHIP_HEAT] = C("drift.chip_heat", "CHIP HEAT", "The FM-1's real temperature joins the drift. TUNE when it has warmed up.",
+    [LP_CHIP_HEAT] = C("drift.chip_heat", "CHIP HEAT", "Waits for the FM-1's own sensor: no effect yet, except in the emulator.",
                        "OFF|ON", 2, 0),
     [LP_START] = C("osc.start", "OSC START", "FREE: each note begins a little differently. TOGETHER: the same hard start every time.",
                    "FREE|TOGETHER", 2, 0),

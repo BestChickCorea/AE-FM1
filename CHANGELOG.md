@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.1-dev
+
+What the first test on an FM-1, through the assistant, and a random player in the simulator found:
+
+- **Fixed: changes from a computer were each written to flash at once,** with a gap in the sound. They wait and are kept
+  together, as a hand's are.
+- **Fixed:** an edit undone by hand no longer comes back, and "an edit waits" is not said when it is here.
+- **Fixed:** changing the MIDI channel with a key held left the note on; moving the board while comparing could lose the edit.
+- CHIP HEAT says that it has no effect on an FM-1 yet.
+
 ## 0.7-dev
 
 - **Fixed: notes that stayed on.** Changing POLY, MONO or UNISON with a key down, by the knob or by choosing another sound,

@@ -108,7 +108,7 @@ async function keep() {
   if ((await ae.where()).comparing) await ae.compare();
   if ((await ae.where()).latched) await press('SEL');
   await ae.read();
-  const st = await ae.state(), w = await ae.where(), vals = [...ae.values], board = await ae.board();
+  const st = await ae.state(), w = await ae.where(), vals = [...ae.values], board = await ae.board(), g0 = (await ae.load()).gaps;
   if (w.saving) await press('HOME');
   if (st.playing) await press('PLAY');
   if (ae.get('setup.large_print')) await ae.set([['setup.large_print', 0]]);
@@ -121,7 +121,8 @@ async function keep() {
     await press('HOME'); await ae.read();
     const off = ae.controls.filter((c, i) => ae.values[i] !== vals[i]).map(c => c.key), now = await ae.board();
     if (off.length || now.some((x, i) => x !== board[i])) throw new Error(`The sound could not be put back: ${off.join(', ') || 'the board'} differs. Load ${ae.names_[st.slot]} again.`);
-    return `${ae.names_[st.slot]} is back as it was, unsaved changes included${st.playing ? '; PLAY was playing and is stopped now' : ''}.`;
+    const gaps = (await ae.load()).gaps - g0;
+    return `${gaps ? `Audio gaps meanwhile: ${gaps}. ` : ''}${ae.names_[st.slot]} is back as it was, unsaved changes included${st.playing ? '; PLAY was playing and is stopped now' : ''}.`;
   };
 }
 const kept = f => async (args, say) => { const back = await keep(); let r, after; try { r = await f(args, say); } finally { after = await back(); } return { bad: r.bad, text: `${r.text} ${after}` }; };
@@ -401,7 +402,7 @@ const TOOLS = [
   { name: 'fm1_status', title: 'What the FM-1 is doing', read: true, description: 'The firmware\'s version, the sound, the page, the octave, which buttons are lit, PLAY, and the load.', props: {}, run: status },
   { name: 'read_screen', title: 'Read the screen', read: true, description: 'What the FM-1\'s screen says, in words (not its pictures).', props: {}, run: () => ae.screen() },
   { name: 'read_load', title: 'Read the load', read: true, description: 'How hard the FM-1 is working: load now and at its peak, voices, cores, late blocks, audio gaps, clock. restart begins the peak and late count again.',
-    props: { restart: { type: 'boolean' } }, async run({ restart }) { const l = await ae.load(restart ? 1 : 0); return loadText(l) + (restart ? ' The peak and late blocks count from now.' : ''); } },
+    props: { restart: { type: 'boolean' } }, async run({ restart }) { const l = await ae.load(); if (restart) await ae.load(1); return loadText(l) + (restart ? ' The peak and late blocks count from now.' : ''); } },
   { name: 'list_parameters', title: 'The controls', read: true, description: 'Every control by name: what it does, its range and its value now. search narrows it.', props: { search: { type: 'string' } },
     async run({ search = '' }) {
       const s = search.toLowerCase(), l = ae.controls.filter(c => `${c.key} ${c.label} ${c.what}`.toLowerCase().includes(s));
@@ -411,8 +412,8 @@ const TOOLS = [
   { name: 'set_parameters', title: 'Set controls', description: 'Sets controls by name, several at once, in order. A value is a number, or a choice\'s name (CRAMPED, MONO; SINE, TRI, SAW or PULSE for a wave, or any number between).',
     props: { changes: { type: 'array', minItems: 1, items: { type: 'object', properties: { name: { type: 'string' }, value: { type: ['number', 'string'] } }, required: ['name', 'value'] } } }, need: ['changes'],
     async run({ changes }) {
-      const l = changes.map(({ name, value }) => { const c = ae.control(name); return [c, valueOf(c, value)]; }), got = await ae.set(l), out = [];
-      for (const [i, [c, v]] of l.entries()) out.push(`${c.key} is now ${await ae.text(c)}${got[i] === Math.round(v) ? '' : ' (it goes no further)'}`);
+      const l = changes.map(({ name, value }) => { const c = ae.control(name); return [c, valueOf(c, value)]; }), out = [];
+      for (const [c, v] of l) { const [got] = await ae.set([[c, v]]); out.push(`${c.key} is now ${await ae.text(c)}${got === Math.round(v) ? '' : ' (it goes no further)'}`); }
       return out.join('\n');
     } },
   { name: 'list_sounds', title: 'The sounds', read: true, description: 'Every place a sound can be, and what each built-in one is or shows: F01 onwards are built in, U01 to U12 are the person\'s.', props: {}, async run() { ae.names_ = await ae.names(); const out = []; for (const [i, n] of ae.names_.entries()) { const a = await ae.about(i); out.push(a ? `${n}: ${a}` : n); } return out.join('\n'); } },

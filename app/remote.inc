@@ -169,6 +169,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
         b.star = p[0] != 0, b.shield = (uint8_t)clamp(p[1], 0, 100);
         for (i = 0; i < LB_PARTS; i++)
             b.at[i][0] = (uint8_t)clamp((int32_t)r2(p + 2u + 4u * i), 0, 250), b.at[i][1] = (uint8_t)clamp((int32_t)r2(p + 4u + 4u * i), 0, 125);
+        compare_off();
         param(LP_BOARD, LBD_CUSTOM);
         set_board(&b);
         w_board();

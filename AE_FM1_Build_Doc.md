@@ -361,7 +361,8 @@ All 50 checks pass on a computer, also under memory and undefined-behavior check
    - **Sounds:** 10 that each show one quirk, 9 after familiar kinds of synth, and a line about each on HOME. `tests/quirks.mjs` measures that each of the ten does what its line says.
    - **HUM reaches the sound itself now.** Before, it only moved pitch and level, 50 dB down, where nobody could hear it.
 9. What the other firmwares have, **made**, version 0.7-dev, not yet run on an FM-1: settings, eight themes with a contrast test (text 10:1, labels 7:1, a silent voice's mark 3:1), large print always on, low motion, SEL latch, EDITED and Compare, an edit that waits, saving in silence, backup and restore. Stuck notes fixed: the engine now keeps the keys down in one list, whatever way it plays.
-10. Next: velocity from the keys' touch; MIDI bend, wheel, pedal and clock. Then sound cues, ear comfort, naming sounds. Then the Controls tab, a guide, a one-command build and tests on GitHub. An idea to try: let the real battery's level be the supply behind RAIL.
+10. First full test on an FM-1, 25 December 2026, version 0.7-dev, through the assistant: pages, knobs, controls, lights, edits, notes, patterns and sounds all passed. Six voices of STRESS TEST for 45 s: 57%, no late block. The heaviest sound, an arpeggio at 240 BPM in 1/32 with every note overlapping, and sounds changed meanwhile: 58%, none late. It found flash writes at every change from a computer; a random player in the simulator (`tests/monkey.mjs`) and reading found four more. Fixed in 0.7.1-dev, which has not run on an FM-1.
+11. Next: velocity from the keys' touch; MIDI bend, wheel, pedal and clock. Then sound cues, ear comfort, naming sounds. Then the Controls tab, a guide, a one-command build and tests on GitHub. An idea to try: let the real battery's level be the supply behind RAIL.
 
 ## 11. Still open
 
