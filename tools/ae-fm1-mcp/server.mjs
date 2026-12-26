@@ -213,7 +213,7 @@ const checkControls = kept(async (_, say) => {
       const [got] = await ae.set([[c, ask]]);
       if (got !== want) bad.push(`${c.key}: set to ${what} (${ask}) it became ${got}, expected ${want}`);
       const t = await ae.text(c);
-      if (!t || (c.choices && t !== c.choices[got - c.lo])) bad.push(`${c.key} at ${got}: the screen writes "${t}"`);
+      if (!t || (c.choices && t !== c.choices[got - c.lo]) || (!c.choices && c.lo < 0 && t !== String(got))) bad.push(`${c.key} at ${got}: the screen writes "${t}"`);
     }
     if (c.choices && c.choices.length !== c.hi - c.lo + 1) bad.push(`${c.key}: ${c.choices.length} names for ${c.hi - c.lo + 1} values`);
     await ae.set([[c, was]]);

@@ -9,11 +9,13 @@ import re
 import sys
 from pathlib import Path
 
+import look
+
 root = Path(__file__).resolve().parent.parent
 wasm = (root / "app/build/emu/app.wasm").read_bytes()
 out = Path(sys.argv[1] if len(sys.argv) > 1 else root / "site/AE FM1 Emulator.html")
 version = os.environ.get("AE_VERSION") or re.search(r'#define APP_VERSION "([^"]+)"', (root / "app/app.h").read_text()).group(1)
-page = (root / "web/emulator.html").read_text()
+page = look.fill((root / "web/emulator.html").read_text(), "emu")
 for mark, val in (("/*PANEL*/", (root / "web/panel.js").read_text()), ("{{WASM_B64}}", base64.b64encode(wasm).decode()),
                   ("{{BUILD}}", f"Firmware {version}, app.wasm {hashlib.sha256(wasm).hexdigest()[:12]}.")):
     assert page.count(mark) == 1, mark

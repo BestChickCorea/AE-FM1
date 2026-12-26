@@ -6,26 +6,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Æ FM1 Guide</title>
 <style>
-:root { color-scheme: light dark; --bg: light-dark(#ffffff, #0a1130); --ink: light-dark(#101a45, #f3f5ff); --soft: light-dark(#4d5680, #b4bde6); --line: light-dark(#c9cfe8, #2c3768); --copper: light-dark(#a3480c, #ff9d4d); --fill: light-dark(#eef1fb, #141d47); }
+/*BOARD*/
 * { box-sizing: border-box; }
 html { scroll-padding-top: 16px; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 Barlow, system-ui, -apple-system, "Segoe UI", sans-serif; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 32px max(4vw, 16px) 64px; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px; }
-nav { position: sticky; top: 16px; align-self: start; font-size: 15px; max-height: calc(100vh - 32px); overflow-y: auto; }
-nav ol { list-style: none; margin: 0; padding: 0; }
-nav a { display: block; padding: 4px 0; color: var(--soft); text-decoration: none; }
-nav a:hover { color: var(--copper); }
-@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; } nav { position: static; max-height: none; } nav ol { columns: 2; } }
-h1 { font-size: 40px; line-height: 1.1; margin: 0 0 8px; letter-spacing: -.02em; }
-h2 { font-size: 26px; line-height: 1.2; margin: 52px 0 10px; padding-top: 20px; border-top: 1px solid var(--line); }
-h3 { font-size: 19px; margin: 28px 0 6px; }
+.toc { position: sticky; top: 16px; align-self: start; font-size: 15px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.toc ol { list-style: none; margin: 0; padding: 0; }
+.toc a { display: block; padding: 4px 0; color: var(--soft); text-decoration: none; }
+.toc a:hover { color: var(--link); }
+@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; } .toc { position: static; max-height: none; } .toc ol { columns: 2; } }
+h1, h2, h3, summary { font-family: "Barlow Semi Condensed", system-ui, sans-serif; font-weight: 700; }
+h1 { font-size: 52px; line-height: 1.1; margin: 0 0 8px; letter-spacing: -.02em; }
+h2 { font-size: 31px; line-height: 1.2; margin: 52px 0 10px; padding-top: 20px; border-top: 1px solid var(--line); }
+h3 { font-size: 22px; margin: 28px 0 6px; }
 p, li { max-width: 68ch; }
 p { margin: 0 0 12px; }
 ul, ol { padding-left: 22px; }
 .lede { font-size: 20px; color: var(--soft); }
-a { color: var(--copper); }
-:focus-visible { outline: 3px solid var(--copper); outline-offset: 2px; }
-.note { background: var(--fill); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin: 18px 0; }
+a { color: var(--link); }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.note { background: var(--fill); border: 1px solid var(--line); border-radius: 6px; padding: 14px 18px; margin: 18px 0; }
 .note p:last-child { margin: 0; }
 .scroll { overflow-x: auto; margin: 12px 0 18px; }
 table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.45; }
@@ -33,20 +34,21 @@ th, td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-
 th { color: var(--soft); font-weight: 600; }
 kbd { font-family: inherit; font-size: .92em; font-weight: 600; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; background: var(--fill); white-space: nowrap; }
 figure { margin: 18px 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: center; }
-figure img { width: 240px; height: 240px; image-rendering: pixelated; border-radius: 10px; }
+figure img { width: 240px; height: 240px; image-rendering: pixelated; border-radius: 6px; }
 figcaption { color: var(--soft); }
 @media (max-width: 560px) { figure { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
 details { margin: 12px 0; }
 summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--soft); font-size: 15px; }
-@media print { nav { display: none; } .wrap { display: block; } }
+@media print { .toc { display: none; } .wrap { display: block; } }
 </style>
 </head>
 <body>
+<!--BAR-->
 <div class="wrap">
-<nav aria-label="Contents"><ol>
+<nav class="toc" aria-label="Contents"><ol>
 <li><a href="#start">Quick start</a></li>
-<li><a href="#faults">The four faults</a></li>
+<li><a href="#faults">The four quirks</a></li>
 <li><a href="#board">The board</a></li>
 <li><a href="#drift">Drift, tuning, parts</a></li>
 <li><a href="#warm">Warming up</a></li>
@@ -64,8 +66,8 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px;
 <li><a href="#every">Every control</a></li>
 </ol></nav>
 <main>
-<h1 aria-label="AE FM1">Æ FM1</h1>
-<p class="lede">A six-voice synth for the M-VAVE FM-1 that has the faults of a real circuit board, and lets you turn them up. This guide is for version {{VERSION}}.</p>
+<h1>Guide</h1>
+<p class="lede">Æ FM1 is a six-voice synth for the M-VAVE FM-1 that turns the quirks of old analog synths into knobs. This guide is for version {{VERSION}}.</p>
 <div class="note"><p><b>This is a beta.</b> It has been tried on one FM-1. You can play the whole thing in your browser first, in the <a href="AE FM1 Emulator.html">emulator</a>. It is unofficial: not made or endorsed by M-VAVE.</p></div>
 
 <h2 id="start">Quick start</h2>
@@ -76,8 +78,8 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px;
 <li>Press <kbd>ARP</kbd>, then <kbd>PLAY</kbd>. It plays your chord by itself, so both hands are free for the knobs.</li>
 </ol>
 
-<h2 id="faults">The four faults</h2>
-<p>Old synths sound alive because their circuits were never perfect. Here each kind of fault is one knob, on <kbd>HOME</kbd>. At 0 it is gone.</p>
+<h2 id="faults">The four quirks</h2>
+<p>Old analog synths drift, sag, bend and leak, and that is much of why they sound alive. Here each of those quirks is a knob, on <kbd>HOME</kbd>. Turn it up as far as you like. At 0 it is gone.</p>
 <figure><img src="img/screen-home.png" width="240" height="240" alt="The Home page: a circuit board with six voices drawn on it, and four knobs"><figcaption>Home shows the board and the four knobs. The parts light up as their voices sound.</figcaption></figure>
 <div class="scroll"><table>
 <tr><th>Knob</th><th>At 0</th><th>Turned up</th><th>Hear it in</th></tr>
@@ -86,7 +88,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px;
 <tr><td><b>BIAS</b></td><td>Clean</td><td>Bruised transistors. They bend the wave, more as you play more</td><td>F18 Sweep The Bias</td></tr>
 <tr><td><b>PROXIMITY</b></td><td>Voices far apart</td><td>Voices crowded together. They warm, leak into and pull on each other</td><td>F19 Leaky Filter</td></tr>
 </table></div>
-<p>The idea comes from Mark Barton's article <a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Why Modern Digital Synthesis Is More Analog Than Analog</a>.</p>
+<div class="note"><p><b>Where it began.</b> In <a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Why Modern Digital Synthesis Is More Analog Than Analog</a>, Mark Barton argues that digital synthesis now has more precision and range than analog circuits ever did. Æ FM1 takes the next step: if nothing has to go wrong any more, what went wrong becomes something to play. How the quirks are modeled is Æ FM1's own work.</p></div>
 
 <h2 id="board">The board</h2>
 <figure><img src="img/screen-board.png" width="240" height="240" alt="The Board page: six voices, each an oscillator, a filter and an amplifier, and the power supply at the edge"><figcaption>Circles are oscillators, triangles filters, squares amplifiers. PSU is the power supply, which runs warm.</figcaption></figure>
@@ -128,7 +130,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px;
 <tr><td><kbd>FX</kbd></td><td>Effects</td><td>Compares your edit with the sound as saved</td></tr>
 <tr><td><kbd>SEQ</kbd></td><td>Voices</td><td>Poly, mono, unison</td></tr>
 <tr><td><kbd>GLO</kbd></td><td>Board, supply and settings. Held: large print</td><td>Straight to the settings</td></tr>
-<tr><td><kbd>HOME</kbd></td><td>The four faults</td><td>Silence. Every note and wheel let go</td></tr>
+<tr><td><kbd>HOME</kbd></td><td>The four quirks</td><td>Silence. Every note and wheel let go</td></tr>
 <tr><td><kbd>OCT−</kbd> <kbd>OCT+</kbd></td><td>Octave. The lit one says which way you have moved</td><td></td></tr>
 </table></div>
 <p>Each of the other buttons opens pages. <b>Press it again for its next page.</b> The dots and a count such as 2/3 show where you are.</p>

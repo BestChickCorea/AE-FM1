@@ -11,6 +11,7 @@ import re
 import sys
 from pathlib import Path
 
+import look
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,7 +60,7 @@ def picture(m):
     return f'src="data:image/png;base64,{base64.b64encode(b.getvalue()).decode()}"'
 
 
-page = (ROOT / "docs/guide.html").read_text(encoding="utf-8")
+page = look.fill((ROOT / "docs/guide.html").read_text(encoding="utf-8"), "manual")
 for mark, v in (("{{VERSION}}", version), ("{{PANEL}}", panel()), ("{{CONTROLS}}", controls()), ("{{NCONTROLS}}", str(len(F["controls"]))),
                 ("{{SOUNDS_PLAY}}", sounds(1, 14)), ("{{SOUNDS_QUIRKS}}", sounds(15, 24)), ("{{SOUNDS_FAMILIAR}}", sounds(25, 34))):
     if mark not in page:

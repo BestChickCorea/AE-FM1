@@ -1,7 +1,7 @@
 <h1 align="center">Æ FM1</h1>
 
-<p align="center"><b>A synth for the M-VAVE FM-1 with the faults of a real circuit board.</b><br>
-Turn them up, turn them off, or move the parts around.</p>
+<p align="center"><b>Old analog synths drift, sag, bend and leak. Here, every one of those quirks is a knob.</b><br>
+A six-voice synth for the M-VAVE FM-1. Turn a quirk up until it's falling apart, or down until it's gone.</p>
 
 <p align="center">
 <a href="https://bestchickcorea.github.io/AE-FM1/emu/"><img src="docs/img/readme/btn-try.svg" height="52" alt="Play it in your browser"></a>&nbsp;
@@ -12,7 +12,7 @@ Turn them up, turn them off, or move the parts around.</p>
 <p align="center"><a href="https://bestchickcorea.github.io/AE-FM1/emu/"><img src="docs/img/readme/emulator.png" width="860" alt="The emulator: an FM-1 drawn in the browser, its screen showing a circuit board with six voices"></a><br>
 <sub>The real firmware, running in a browser. <b>You don't need an FM-1 to try it.</b></sub></p>
 
-Old synths sound alive because nothing in them was perfect. Æ FM1 gives you each kind of fault as a knob:
+What wore out, ran hot or was laid out too tightly gave each old synth its own sound. In Æ FM1 those quirks are the controls:
 
 | Knob | At 0 | Turned up |
 | --- | --- | --- |
@@ -21,8 +21,12 @@ Old synths sound alive because nothing in them was perfect. Æ FM1 gives you eac
 | **BIAS** | Clean | Bruised transistors that bend the wave, more as you play more |
 | **PROXIMITY** | Voices far apart | Voices crowded together, warming and leaking into each other |
 
-The idea is Mark Barton's:
-[Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
+More of them have a switch: CHIP HEAT, mains HUM, a 12 or 15 volt SUPPLY, how the pitch DRIFTs, how the BOARD is laid out, and one
+press that fits new parts, with faults of their own.
+
+**Where it began:** in [Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton),
+Mark Barton argues that digital synthesis now has more precision and range than analog circuits ever did. Æ FM1 takes the next step:
+if nothing has to go wrong any more, what went wrong becomes something to play. How the quirks are modeled is Æ FM1's own work.
 
 <table>
 <tr>
@@ -61,7 +65,7 @@ emulator needs Emscripten, or clang with a WASI C library. `build.sh` fetches fm
 | `AE_FM1_Build_Doc.md` | The design, and why |
 | `app/dsp/` | The engine, the board, the effects and the patterns: portable C99. It keeps its working title as a prefix, `lossy_` |
 | `app/app.c`, `screen.inc`, `look.inc`, `cue.inc`, `remote.inc`, `sounds.inc` | The firmware's app on fm1-base |
-| `docs/guide.html`, `web/` | The guide, the emulator and the front page |
+| `docs/guide.html`, `web/` | The guide, the emulator and the front page. `web/board.css` is the look they share |
 | `tests/` | Everything that runs without an FM-1 |
 | `tools/ae-fm1-mcp/` | The assistant |
 | `tools/patches/` | What AE FM1 adds to its own copy of fm1-base: the temperature sensor |

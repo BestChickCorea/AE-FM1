@@ -10,9 +10,8 @@
      are from Pleroma's emulator page (MPL-2.0, same author). Made by tools/make_emulator.py. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
-/* a blue circuit board with white print and copper parts, on plain white; at night on deep navy */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1130);--ink:light-dark(#101a45,#f3f5ff);--soft:light-dark(#4d5680,#b4bde6);--line:light-dark(#c9cfe8,#2c3768);--blue:light-dark(#1d3fae,#1c3a9e);--copper:light-dark(#b4510f,#ff9d4d);--fill:light-dark(#eceffb,#141d47)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/*BOARD*/
+:root{--blue:var(--board);--copper:var(--act)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
 main{max-width:1240px;margin:auto;padding:16px}
@@ -20,20 +19,21 @@ h1,h2,h3{font-family:"Barlow Semi Condensed",system-ui,sans-serif;font-weight:70
 h1{font-size:34px}h2{font-size:28px}h3{font-size:18px}p{margin:6px 0;max-width:68ch}.soft{color:var(--soft)}
 button,select{font:600 15px/1.2 "Barlow Semi Condensed",system-ui,sans-serif;min-height:44px;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--fill);color:var(--ink);cursor:pointer}
 select{font-size:16px;max-width:100%}button:disabled{opacity:.45;cursor:default}
-button[aria-pressed=true],button.go{background:var(--copper);border-color:var(--copper);color:light-dark(#fff,#0a1130)}
-[hidden]{display:none!important}a{color:var(--copper)}
+button[aria-pressed=true],button.go{background:var(--copper);border-color:var(--copper);color:var(--on-act)}
+[hidden]{display:none!important}a{color:var(--link)}
 :focus-visible{outline:3px solid var(--copper);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<!--BAR-->
 <main>
 <style>
 #stage{position:relative;width:100%;max-width:1000px;margin:12px auto 0}
-#dev{position:relative;width:1000px;height:610px;transform-origin:0 0;border-radius:30px;user-select:none;-webkit-user-select:none;touch-action:none;background:#dcdad3;box-shadow:0 1px 0 #ffffff90 inset,0 14px 30px #0003;--print:#26272b;font-family:"Barlow Semi Condensed",system-ui,sans-serif}
+#dev{position:relative;width:1000px;height:610px;transform-origin:0 0;border-radius:30px;user-select:none;-webkit-user-select:none;touch-action:none;background:#dce4f7;box-shadow:0 1px 0 #ffffff90 inset,0 14px 30px #0003;--print:#16224f;font-family:"Barlow Semi Condensed",system-ui,sans-serif}
 .brand{position:absolute;left:440px;top:302px;width:120px;text-align:center;color:var(--print);font-weight:700;font-size:15px}
-.model{position:absolute;right:40px;top:14px;color:#8a3c08;font-weight:700;font-size:13px}
+.model{position:absolute;right:40px;top:14px;color:#1b3fb8;font-weight:700;font-size:13px}
 .bezel{position:absolute;left:380px;top:40px;width:240px;height:240px;border-radius:4px;background:#000;box-shadow:0 0 0 12px #16181b}
 #screen{width:240px;height:240px;display:block}
 .off{position:absolute;inset:0;display:grid;place-items:center;background:#181411;color:#d6c5ae;font-size:15px;text-align:center;border:0;width:100%;border-radius:2px}
@@ -62,7 +62,7 @@ button[aria-pressed=true],button.go{background:var(--copper);border-color:var(--
 .top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 </style>
-<div class="top"><div><h1 aria-label="AE FM1">Æ FM1</h1><p class="soft">The real firmware, in your browser. Turn it on, play the keys, shape the sound, then crowd the board.</p></div>
+<div class="top"><div><h1>Play it here</h1><p class="soft">The real firmware, in your browser. Turn it on, play the keys, then turn the quirks of an old analog synth up and down.</p></div>
 <div class="row"><button id="midiBtn">Connect MIDI</button><button id="speakBtn" aria-pressed="false">Speak the screen</button><button id="resetBtn">Erase my sounds</button></div></div>
 <div id="stage"><div id="dev" role="application" aria-label="AE FM1 on the FM-1"></div></div>
 <div id="pads" aria-label="Touch keys, C4 to C5"></div>
@@ -93,7 +93,7 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--copper);tou
 
 <style>
 .bd{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:24px;align-items:start}
-#pcb{display:block;width:100%;background:var(--blue);border-radius:10px;touch-action:none;cursor:grab}
+#pcb{display:block;width:100%;background:var(--blue);border-radius:6px;touch-action:none;cursor:grab}
 #pcb.drag{cursor:grabbing}#pcb text{font:700 6px "Barlow Semi Condensed",system-ui,sans-serif;pointer-events:none;user-select:none;-webkit-user-select:none}
 .side>*+*{margin-top:18px}#facts{min-height:4.5em}
 #blind{border-top:2px solid var(--copper);padding-top:12px}
@@ -131,7 +131,7 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--copper);tou
 <p>HOME has the four macros. EDIT is oscillators, ENV filter and envelopes, LFO, SEQ voices, FX effects, GLO the board, supply, load and settings, ARP the patterns. Press a button again for its next page: the dots and 2/3 on the screen say which. An octave light means the keys have moved from middle C, and which way. Hold GLO for large print.</p>
 <p>SELECT chooses the sound and PRESETS the board. PLAY starts the pattern ARP showed last, on your last chord. Tap SEL with PLAY for the tempo. REC tunes, and SEL with REC fits new parts. SEL with FX compares your edit with the sound as saved, with SEQ changes poly and mono, with HOME silences everything. SEL tapped twice stays on. SAVE, turn SELECT, then SAVE keeps a sound in this browser.</p>
 <p><kbd>A</kbd> to <kbd>'</kbd> are white keys from F3, with the sharps on the row above. <kbd>Z</kbd> <kbd>X</kbd> octave, <kbd>Space</kbd> play, <kbd>1</kbd> to <kbd>8</kbd> the four knobs, <kbd>Esc</kbd> HOME.</p></details>
-<footer><p><span id="build"></span> Inspired by Mark Barton's <a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Why Modern Digital Synthesis Is More Analog Than Analog</a>. Unofficial: not made or endorsed by M-VAVE. Built on fm1-base by Charles Vestal and felucca-bsp (MPL-2.0).</p></footer>
+<footer><p><span id="build"></span> Began with Mark Barton's <a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Why Modern Digital Synthesis Is More Analog Than Analog</a>. Unofficial: not made or endorsed by M-VAVE. Built on fm1-base by Charles Vestal and felucca-bsp (MPL-2.0).</p></footer>
 </main>
 <script>
 {

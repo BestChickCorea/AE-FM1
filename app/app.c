@@ -590,8 +590,8 @@ static void value_text(uint32_t id, int32_t v, char *t)       /* 24 bytes */
         return;
     }
     if (!c) {
-        if (id >= LP_N)
-            gen_text(id - LP_N, v, t);
+        if (id >= LP_N && id < S(0))
+            gen_text(id - LP_N, v, t);           /* (its numbers are never below 0; TUNE's are) */
         else
             num(v, t);
         return;

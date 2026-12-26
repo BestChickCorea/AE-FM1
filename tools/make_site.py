@@ -14,6 +14,8 @@ import shutil
 import sys
 from pathlib import Path
 
+import look
+
 ROOT = Path(__file__).resolve().parent.parent
 REPO = "https://github.com/BestChickCorea/AE-FM1"
 PAGES = {"AE FM1 Emulator.html": "emu", "AE FM1 Guide.html": "manual", "AE FM1 Installer.html": "install"}
@@ -30,11 +32,12 @@ def main():
             raise SystemExit(f"{src / name} is not version {version}")
         for other, there in PAGES.items():
             page = re.sub(f'href="{re.escape(other)}(#[^"]*)?"', lambda m: f'href="../{there}/{m[1] or ""}"', page)
+        page = page.replace(f'href="{look.HOME}"', 'href="../"')
+        for there in PAGES.values():
+            page = page.replace(f'href="{look.HOME}{there}/"', f'href="../{there}/"')
         page = page.replace('href="AE-FM1.mcpb"', 'href="../claude/AE-FM1.mcpb"')
         if where == "install":
             page = page.replace('<p hidden><a href="#" data-t="manual">', '<p><a href="../" data-t="manual">')
-        if where == "emu":
-            page = page.replace("<footer>", '<footer><p><a href="../">Æ FM1</a> &nbsp; <a href="../manual/">Guide</a> &nbsp; <a href="../install/">Install it on an FM-1</a></p>', 1)
         left = re.findall(r'href="(AE[ -]FM1[^"]*)"', page)
         if left:
             raise SystemExit(f"{name}: a link that leads nowhere on the site: {left}")
@@ -44,7 +47,7 @@ def main():
         (out / to).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src / name, out / to)
     front = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-    front = front.replace("{{VERSION}}", version).replace("{{REPO}}", REPO)
+    front = look.fill(front, "").replace("{{VERSION}}", version).replace("{{REPO}}", REPO)
     (out / "index.html").write_text(front, encoding="utf-8")
     (out / "img").mkdir()
     for img in sorted(set(re.findall(r'"img/([^"]+)"', front))):

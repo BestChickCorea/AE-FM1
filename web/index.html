@@ -1,58 +1,122 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-<!-- The front page on the web. tools/make_site.py fills in the version -->
+<!-- The front page on the web. tools/make_site.py fills in the version, and the look (web/board.css) -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Æ FM1: a synth with a circuit board you can crowd</title>
-<meta name="description" content="A six-voice synth for the M-VAVE FM-1 with the faults of a real circuit board. Play it in your browser, or install it over USB.">
-<meta property="og:title" content="Æ FM1"><meta property="og:description" content="Worn parts, a weak supply, bruised transistors, and voices that disturb their neighbors. For the M-VAVE FM-1, or your browser.">
+<title>Æ FM1: old analog quirks, each on a knob</title>
+<meta name="description" content="A six-voice synth for the M-VAVE FM-1 that turns the quirks of old analog synths into knobs. Play it in your browser, or install it over USB.">
+<meta property="og:title" content="Æ FM1"><meta property="og:description" content="Worn parts, a weak supply, bruised transistors and crowded voices: the quirks of old analog synths, each on a knob.">
 <link rel="icon" href="img/screen-home.png">
 <style>
-:root { color-scheme: light dark; --bg: light-dark(#ffffff, #0a1130); --ink: light-dark(#101a45, #f3f5ff); --soft: light-dark(#4d5680, #b4bde6); --line: light-dark(#c9cfe8, #2c3768); --copper: light-dark(#a3480c, #ff9d4d); --fill: light-dark(#eef1fb, #141d47); }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.6 Barlow, system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 1040px; margin: 0 auto; padding: 56px 20px 64px; }
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 56px; align-items: center; }
-h1 { font-size: 64px; line-height: 1; letter-spacing: -.03em; margin: 0 0 16px; }
-h2 { font-size: 28px; line-height: 1.2; letter-spacing: -.01em; margin: 64px 0 12px; }
-h3 { font-size: 19px; margin: 0 0 4px; }
-p { margin: 0 0 14px; max-width: 60ch; }
-.lede { font-size: 23px; line-height: 1.4; }
-.soft { color: var(--soft); font-size: 16px; }
-a { color: var(--copper); }
-:focus-visible { outline: 3px solid var(--copper); outline-offset: 3px; }
-.go { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 16px; }
-.go a { padding: 12px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; border: 2px solid var(--copper); }
-.go a.first { background: var(--copper); color: light-dark(#fff, #0a1130); }
-img { display: block; max-width: 100%; height: auto; border-radius: 12px; image-rendering: pixelated; }
-.faults { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 24px 32px; margin-top: 20px; }
-.faults p { color: var(--soft); font-size: 17px; }
+/*BOARD*/
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.55 Barlow, system-ui, -apple-system, "Segoe UI", sans-serif; overflow-x: clip; }
+.in { max-width: 1180px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-left, 0px)); }
+h1, h2, h3 { font-family: "Barlow Semi Condensed", system-ui, sans-serif; font-weight: 700; line-height: 1.05; margin: 0; }
+h1 { font-size: clamp(64px, 9vw, 104px); letter-spacing: -.02em; line-height: .95; }
+h2 { font-size: clamp(32px, 4vw, 44px); margin-bottom: 14px; text-wrap: balance; }
+h3 { font-size: 25px; }
+p { margin: 0 0 14px; max-width: 62ch; }
+a { color: var(--link); } .soft { color: var(--soft); }
+:focus-visible { outline: 3px solid var(--act); outline-offset: 3px; }
+section { padding: clamp(44px, 6vw, 76px) 0 0; }
+img { display: block; max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 6px; }
+/* the board: the same blue by day and by night */
+.board { background: var(--board); color: var(--print); padding: clamp(28px, 4vw, 52px) 0; }
+.board a { color: var(--gold); }
+.hero { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 32px 48px; align-items: center; }
+.lede { font: 700 clamp(25px, 2.7vw, 33px)/1.18 "Barlow Semi Condensed", system-ui, sans-serif; margin: 18px 0 14px; text-wrap: balance; }
+.board .small { color: var(--print-soft); font-size: 16px; margin: 0; }
+.go { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 18px; }
+.go a { padding: 13px 16px; border-radius: 4px; font-weight: 600; line-height: 1.2; text-decoration: none; border: 2px solid var(--print); color: var(--print); }
+.go a:first-child { background: var(--print); color: var(--board); } .go a:hover { background: var(--gold); border-color: var(--gold); color: #0d1b4c; }
+#waves { display: block; width: 100%; height: auto; }
+#waves text { font: 700 13px Barlow, system-ui, sans-serif; fill: #fff; }
+.knobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 22px; margin-top: 12px; }
+.knobs label { font: 700 18px/1.2 "Barlow Semi Condensed", system-ui, sans-serif; display: flex; flex-wrap: wrap; justify-content: space-between; }
+.knobs input { flex: 1 1 100%; width: 100%; height: 44px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: pan-y; }
+.knobs input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #ffffff80; }
+.knobs input::-moz-range-track { height: 4px; border-radius: 2px; background: #ffffff80; }
+.knobs input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -11px; border-radius: 50%; background: var(--board); border: 6px solid var(--gold); }
+.knobs input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--board); border: 6px solid var(--gold); }
+.say { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; margin-top: 6px; }
+.say p { flex: 1 1 300px; min-height: 3em; }
+button { font: 600 16px/1.2 Barlow, system-ui, sans-serif; min-height: 44px; padding: 8px 16px; border-radius: 4px; border: 2px solid #ffffff90; background: none; color: var(--print); cursor: pointer; }
+button:hover { border-color: var(--gold); }
+/* the four */
+.four { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px 56px; align-items: start; margin-top: 26px; }
+.four dl { margin: 0; }
+.four dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr); gap: 6px 28px; padding: 16px 0; border-top: 1px solid var(--line); }
+.four dl > div:first-child { border-top: 0; padding-top: 0; }
+dt { font: 700 25px/1.2 "Barlow Semi Condensed", system-ui, sans-serif; } dd { margin: 0; line-height: 1.45; } dd b { display: block; font-size: 15px; font-weight: 600; color: var(--soft); }
+.more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 22px 40px; margin-top: 24px; }
+.more p { margin: 4px 0 0; color: var(--soft); font-size: 17px; line-height: 1.45; }
+.from { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px 64px; align-items: center; }
+.from .go { margin: 0; } .from p { font-size: 19px; }
 .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 28px 24px; margin-top: 24px; }
-figure { margin: 0; }
-figcaption { font-size: 16px; color: var(--soft); margin-top: 10px; }
-table { border-collapse: collapse; width: 100%; margin-top: 8px; }
-td { border-top: 1px solid var(--line); padding: 12px 16px 12px 0; vertical-align: top; }
-td:first-child { font-weight: 600; min-width: 130px; }
-.note { border: 1px solid var(--line); background: var(--fill); border-radius: 10px; padding: 16px 20px; margin-top: 40px; }
-.note p { margin: 0; }
-footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--soft); font-size: 15px; }
-@media (max-width: 760px) { main { padding-top: 32px; } .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; } h1 { font-size: 52px; } }
+figure { margin: 0; } figcaption { font-size: 17px; line-height: 1.45; color: var(--soft); margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; }
+td { border-top: 1px solid var(--line); padding: 13px 16px 13px 0; vertical-align: top; }
+td:first-child { font-weight: 600; width: 170px; }
+.note { background: var(--fill); border-radius: 6px; padding: 18px 22px; margin-top: 40px; } .note p { margin: 0; max-width: 90ch; }
+footer { margin: 44px 0 40px; color: var(--soft); font-size: 15px; } footer p { max-width: 90ch; }
+@media (max-width: 900px) { .hero, .four, .from { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 620px) { .knobs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .four dl > div { grid-template-columns: minmax(0, 1fr); } td:first-child { width: 112px; } }
 </style></head><body><main>
-<div class="hero"><div>
+<div class="board"><div class="in hero">
+<div>
 <h1 aria-label="AE FM1">Æ FM1</h1>
-<p class="lede">A synth for the M-VAVE FM-1 with the faults of a real circuit board. Turn them up, turn them off, or move the parts around.</p>
-<div class="go"><a class="first" href="emu/">Play it in your browser</a><a href="install/">Install it</a><a href="manual/">Read the guide</a></div>
-<p class="soft">Version {{VERSION}}. You don't need an FM-1 to try it: the browser runs the firmware itself, with sound.</p>
-</div><img src="img/screen-home.png" width="300" height="300" alt="The FM-1's screen: a circuit board with six voices on it, and four knobs called Condition, Rail, Bias and Proximity"></div>
+<p class="lede">Old analog synths drift, sag, bend and leak. Here, every one of those quirks is a knob.</p>
+<p>A six-voice synth for the M-VAVE FM-1. Turn a quirk up until it's falling apart, or all the way down until it's gone.</p>
+<div class="go"><a href="emu/">Play it in your browser</a><a href="install/">Install it</a><a href="manual/">Read the guide</a></div>
+<p class="small">Version {{VERSION}}. You don't need an FM-1 to try it: the browser runs the firmware itself, with sound.</p>
+</div>
+<div>
+<svg id="waves" viewBox="0 0 640 380" role="img" aria-label="Six voices on a circuit board, each drawn as a wave. The four sliders below change them."></svg>
+<div class="knobs" id="knobs"></div>
+<div class="say"><p class="small" id="says" role="status">Try them. This is a drawing of what each knob does; the sound is in the emulator.</p><button id="mint">All to 0</button></div>
+</div>
+</div></div>
+<div class="edge" aria-hidden="true"></div>
 
-<h2>Old synths sound alive because nothing in them was perfect</h2>
-<p>Æ FM1 gives you each kind of fault as a knob. At 0 it is gone.</p>
-<div class="faults">
-<div><h3>Condition</h3><p>From factory fresh to forty years on a shelf. No two voices agree.</p></div>
-<div><h3>Rail</h3><p>A weak power supply. Big chords pull it down, and everything sags together.</p></div>
-<div><h3>Bias</h3><p>Bruised transistors that bend the wave, more as you play more.</p></div>
-<div><h3>Proximity</h3><p>Voices crowded together, warming and leaking into each other.</p></div>
+<div class="in">
+<section>
+<h2>The quirks are the controls</h2>
+<p>What wore out, ran hot or was laid out too tightly gave each old synth its own sound. Æ FM1 gives each of those quirks a control, so you decide how much of it you want.</p>
+<div class="four"><img src="img/screen-home.png" width="300" height="300" alt="The FM-1's screen: a circuit board with six voices on it, and four knobs called Condition, Rail, Bias and Proximity">
+<dl>
+<div><dt>Condition</dt><dd><b>In an old synth</b>Parts age, each in its own way, so no two voices agree.</dd><dd><b>On the knob</b>From factory fresh to forty years on a shelf.</dd></div>
+<div><dt>Rail</dt><dd><b>In an old synth</b>A tired power supply dips when you play a big chord.</dd><dd><b>On the knob</b>From firm to starved: everything sags together.</dd></div>
+<div><dt>Bias</dt><dd><b>In an old synth</b>Transistors drift off their sweet spot and bend the wave.</dd><dd><b>On the knob</b>Clean, then warm, then thick, then torn.</dd></div>
+<div><dt>Proximity</dt><dd><b>In an old synth</b>Circuits side by side warm each other and leak into each other.</dd><dd><b>On the knob</b>From roomy to crowded.</dd></div>
+</dl></div>
+</section>
+
+<section>
+<h2>And a few more you can switch</h2>
+<div class="more">
+<div><h3>Chip heat</h3><p>Uses the FM-1's own temperature sensor. A cold start is out of tune, and settles as the chip warms up.</p></div>
+<div><h3>Board</h3><p>Four ways to lay out the parts. What sits next to what decides who disturbs whom. In the emulator, you drag them.</p></div>
+<div><h3>Hum</h3><p>50 or 60 Hz mains ripple, creeping in when the supply sags.</p></div>
+<div><h3>Supply</h3><p>15 volts, or 12: it clips sooner and sags more.</p></div>
+<div><h3>Drift</h3><p>Pitch that roams, or glides from place to place. REC tunes the voices, and they creep back out.</p></div>
+<div><h3>New parts</h3><p>One press fits six voices with different faults, as if you had bought another one of the same synth.</p></div>
+</div>
+</section>
 </div>
 
+<section style="padding-bottom:0;margin-top:0">
+<div class="board"><div class="in from">
+<div><h2>If digital can be perfect, the flaws are yours to choose</h2>
+<p>Æ FM1 began with Mark Barton, who has designed analog synths since the 1970s. He argues that digital synthesis now has more precision and range than analog circuits ever did.</p>
+<p>We took the next step. If nothing has to go wrong any more, what went wrong becomes an instrument. How these quirks are modeled is our own work, not his.</p>
+<p class="small">He puts 64-bit math at about 319 dB of range. Æ FM1's package number, 319, is a nod to that.</p></div>
+<div class="go"><a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Read “Why Modern Digital Synthesis Is More Analog Than Analog”</a></div>
+</div></div>
+<div class="edge" aria-hidden="true"></div>
+</section>
+
+<div class="in">
+<section>
 <h2>And a synth you can play</h2>
 <div class="shots">
 <figure><img src="img/screen-touch.png" width="240" height="240" alt="The Touch page: how hard the last key was pressed"><figcaption>The keys feel how hard you press, once you have taught it your hands.</figcaption></figure>
@@ -60,8 +124,9 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px;
 <figure><img src="img/screen-save.png" width="240" height="240" alt="Naming a sound on the save screen"><figcaption>34 sounds built in, and room for 12 of your own, named on the FM-1.</figcaption></figure>
 <figure><img src="img/screen-large.png" width="240" height="240" alt="A page in large print"><figcaption>Large print, eight color themes, sound cues and ear comfort.</figcaption></figure>
 </div>
-<p style="margin-top:28px">It even uses the FM-1's own warmth. With CHIP HEAT on, a cold start is out of tune and settles as the chip warms up.</p>
+</section>
 
+<section>
 <h2>Everything here</h2>
 <table>
 <tr><td><a href="emu/">Emulator</a></td><td>The firmware in your browser, with a board whose parts you can drag, and a blind test to find out whether you really hear it</td></tr>
@@ -71,7 +136,48 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px;
 <tr><td><a href="firmware/ae-fm1-{{VERSION}}.fwsc" download>Firmware file</a></td><td>The package by itself, for other installers</td></tr>
 <tr><td><a href="{{REPO}}/releases">What changed</a></td><td>Release notes, and what was tested on a real FM-1</td></tr>
 </table>
-
 <div class="note"><p><b>This is a beta.</b> It has been tried on one FM-1. Installing replaces the firmware that is there and can lose what it saved, so <a href="https://github.com/jvitkauskas/m-flasher">copy the whole FM-1 with M-Flasher</a> first.</p></div>
-<footer><p>Inspired by Mark Barton's <a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Why Modern Digital Synthesis Is More Analog Than Analog</a>. Unofficial: not made or endorsed by M-VAVE. MPL-2.0. <a href="{{REPO}}">Source on GitHub</a>. Built on fm1-base and felucca-bsp.</p></footer>
-</main></body></html>
+</section>
+<footer><p>Unofficial: not made or endorsed by M-VAVE. MPL-2.0. <a href="{{REPO}}">Source on GitHub</a>. Built on fm1-base and felucca-bsp. Lettering: Barlow, SIL OFL 1.1.</p></footer>
+</div>
+</main>
+<script>
+{
+/* six voices as six waves. All to 0, they are the same perfect wave six times */
+const K = [['Condition', 92, 'Condition: every voice wanders off in its own way.'], ['Rail', 40, 'Rail: the supply dips, and every voice shrinks at once.'],
+  ['Bias', 34, 'Bias: the tops flatten and the wave leans to one side.'], ['Proximity', 46, 'Proximity: voices crowd in, warm up, and hear their neighbors.']];
+const COL = ['#ff9d4d', '#ffd65c', '#96de78', '#6ed2eb', '#c3bbff', '#ff9ec4'];
+const OFF = [[.55, 1.1, -.3], [-.8, -.7, .5], [.25, 2.1, -.8], [-.4, -1.9, .2], [.9, .5, -.5], [-.65, 2.8, .7]];
+const $ = id => document.getElementById(id), svg = $('waves'), X0 = 58, X1 = 560;
+$('knobs').innerHTML = K.map(([n, v], i) => `<label for="k${i}"><span>${n}</span><span id="v${i}">${v}</span><input type="range" id="k${i}" min="0" max="127" value="${v}"></label>`).join('');
+let dots = ''; for (let x = 20; x < 640; x += 24) for (let y = 14; y < 380; y += 22) dots += `M${x} ${y}h.01`;
+const draw = () => {
+  const [c, r, b, p] = K.map((_, i) => $('k' + i).value / 127), at = v => (1 - p) * (62 + v * 56) + p * (202 + (v - 2.5) * 25);
+  let heat = '', wire = '', part = '';
+  for (let v = 0; v < 6; v++) {
+    const [df, dp, da] = OFF[v], y = at(v), top = 17 * (1 - .62 * r) * (1 + .4 * c * da);
+    let d = '';
+    for (let i = 0; i <= 240; i++) {
+      const x = i / 240, end = Math.min(1, x * 9, (1 - x) * 9), g = 1 + 7 * b;
+      let s = Math.sin(6.2832 * x * 7 * (1 + .16 * c * df) + c * dp);
+      s = (Math.tanh(g * s + 2.6 * b) - Math.tanh(2.6 * b)) / Math.tanh(g) + .42 * p * Math.sin(6.2832 * x * (17 + 3 * v));
+      d += `${i ? 'L' : 'M'}${(X0 + x * (X1 - X0)).toFixed(1)} ${(y - top * s * end).toFixed(1)}`;
+    }
+    heat += `<ellipse cx="309" cy="${y}" rx="${200 + 70 * p}" ry="${20 + 40 * p}" fill="url(#hot)" opacity="${(.55 * p).toFixed(2)}"/>`;
+    wire += `<path d="${d}" fill="none" stroke="${COL[v]}" stroke-width="3" stroke-linejoin="round"/><path d="M${X1} ${y}H584L600 ${y - 16}V34" fill="none" stroke="#f3cf73" stroke-width="2" opacity=".55"/>`;
+    part += `<circle cx="${X0 - 14}" cy="${y}" r="13" fill="${COL[v]}" stroke="#1b3fb8" stroke-width="2"/><text x="${X0 - 14}" y="${y + 4.6}" text-anchor="middle" style="fill:#0d1b4c">${v + 1}</text><rect x="${X1 - 6}" y="${y - 8}" width="16" height="16" rx="2" fill="${COL[v]}" stroke="#1b3fb8" stroke-width="2"/>`;
+  }
+  const sag = 26 * r;
+  svg.innerHTML = `<defs><radialGradient id="hot"><stop offset="0" stop-color="#ff4b2b"/><stop offset="1" stop-color="#ff4b2b" stop-opacity="0"/></radialGradient></defs>
+<path d="${dots}" stroke="#fff" stroke-opacity=".2" stroke-width="2.4" stroke-linecap="round"/>${heat}
+<path d="M30 18Q300 ${18 + 2 * sag} 566 18" fill="none" stroke="#f3cf73" stroke-width="4"/>
+<rect x="566" y="4" width="68" height="30" rx="3" fill="#0d1b4c" stroke="#fff" stroke-width="1.5"/><text x="600" y="24" text-anchor="middle">${(15 - 4.5 * r).toFixed(1)} V</text>${wire}${part}`;
+};
+const all = () => K.every((_, i) => $('k' + i).value === '0');
+const show = () => { K.forEach((_, i) => { $('v' + i).textContent = $('k' + i).value; }); $('mint').textContent = all() ? 'Put them back' : 'All to 0'; draw(); };
+$('knobs').addEventListener('input', e => { $('says').textContent = +e.target.value ? K[+e.target.id[1]][2] : `${K[+e.target.id[1]][0]} at 0: gone.`; show(); });
+$('mint').onclick = () => { const back = all(); K.forEach((k, i) => { $('k' + i).value = back ? k[1] : 0; }); $('says').textContent = back ? 'Forty years later.' : 'Six perfect voices, all the same.'; show(); };
+show();
+}
+</script>
+</body></html>

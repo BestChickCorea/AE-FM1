@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.1-beta
+
+- **TUNE's numbers below 0** were written wrongly on the screen (-50 as X46). The tuning itself was right. The assistant's
+  check_controls now reads such numbers too.
+- **The web pages share one look:** a blue circuit board with white print and gold contacts, on the front page, emulator, installer
+  and guide. The front page opens with the four quirks as knobs you can try.
+- **Mark Barton's article** is credited for what it says (digital has the precision to spare); modeling the quirks is our own work.
+
 ## 0.11-beta
 
 The first release. As 0.11-dev, with a guide, a web page, a one-command build, and tests on GitHub.

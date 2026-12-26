@@ -15,7 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BASE = ROOT / "base"
 sys.path.insert(0, str(BASE / "tools"))
-import make_site as ms  # noqa: E402
+import make_site as ms  # noqa: E402  (fm1-base's)
+import look  # noqa: E402
 
 NAME = "Æ FM1"                           # (AE FM1 in file names and code)
 FLASHER = "https://github.com/jvitkauskas/m-flasher"
@@ -140,6 +141,19 @@ html = one(html, f"<h1>Install {NAME}</h1>", f'<h1>Install {NAME}</h1>\n  <p><st
            f'{datetime.date.today():%-d %B %Y}. Identity {product}, SHA-256 <code>{sha[:16]}</code>.</p>')
 html = one(html, '<p><a href="../" data-t="manual">', '<p hidden><a href="#" data-t="manual">')
 html = one(html, "<head>", "<head>\n" + embed_fetch({pkg_name: raw, boot_name: boot.read_bytes()}))
+# the look the other pages have: its colours under the names this page uses
+SKIN = """
+  :root, :root[data-theme="light"], :root[data-theme="dark"], :root:not([data-theme="light"]) { --fg: var(--ink); --dim: var(--soft); --accent: var(--act); --on-accent: var(--on-act);
+    --bad: light-dark(#a3271b, #ffb3a4); --focus: var(--act); --bg: light-dark(#ffffff, #0f2676); }
+  body { font: 17px/1.6 Barlow, system-ui, sans-serif; }
+  main, body > footer { max-width: 680px; } main { padding-top: 36px; }
+  h1, h2, #bk h2, #bk h3 { font-family: "Barlow Semi Condensed", system-ui, sans-serif; font-weight: 700; line-height: 1.1; }
+  h1 { font-size: 44px; } h2, #bk h2 { font-size: 28px; } #bk h3 { font-size: 21px; } .small { font-size: 15px; }
+  button, #bk button.quiet, #bk label.pick { border-radius: 4px; font-weight: 600; min-height: 44px; } button.lang { min-height: 0; font-weight: 400; }
+  .backup, #bk .card { border-radius: 6px; } a { color: var(--link); }
+"""
+html = one(html, "</style>", SKIN + look.css() + "</style>")
+html = one(html, "<body>", "<body>\n" + look.bar("install", alone=True))
 html = with_backup(html, ms.tool_pages(ROOT / "app", conf, {"NAME": NAME})["backup/index.html"])
 html = re.sub(r'<link[^>]*\.\./fonts/fonts\.css[^>]*>', lambda m: fonts_inline(), html)
 if re.findall(r"\{\{[A-Z_]+\}\}", html):

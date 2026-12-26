@@ -1,9 +1,14 @@
 <!-- What this release has, what was tried on a real FM-1 and with which build, and what was not. The release workflow
 publishes it from the heading on, and refuses a heading that is not the version. Update it before each release. -->
-# AE FM1 0.11-beta
+# AE FM1 0.11.1-beta
 
-The first release. Æ FM1 turns the M-VAVE FM-1 into a six-voice synth with the faults of a real circuit board, and gives you each
-kind of fault as a knob.
+A small fix to the first release: **TUNE's numbers below 0** were written wrongly on the screen. The tuning itself was right. The web page, emulator, installer and guide
+also have a look of their own now.
+
+### About Æ FM1
+
+**Old analog synths drift, sag, bend and leak. Here, every one of those quirks is a knob.** Æ FM1 turns the M-VAVE FM-1 into a
+six-voice synth where you turn each quirk up until it's falling apart, or down until it's gone.
 
 **[Play it in your browser](https://bestchickcorea.github.io/AE-FM1/emu/)** ·
 **[Install it](https://bestchickcorea.github.io/AE-FM1/install/)** (Chrome or Edge, on a computer) ·
@@ -14,7 +19,7 @@ the whole FM-1 with [M-Flasher](https://github.com/jvitkauskas/m-flasher), and y
 
 ### What is in it
 
-* **Four faults, one knob each:** CONDITION (worn parts), RAIL (a weak supply), BIAS (bruised transistors) and PROXIMITY (voices
+* **Four quirks, one knob each:** CONDITION (worn parts), RAIL (a weak supply), BIAS (bruised transistors) and PROXIMITY (voices
   that disturb their neighbors). At 0 each is gone.
 * **A circuit board you can change.** Four layouts on the FM-1; in the emulator you can drag the parts.
 * **CHIP HEAT:** the FM-1's own temperature sensor. A cold start is out of tune, and settles as it warms. Off until you turn it on.
@@ -27,17 +32,18 @@ the whole FM-1 with [M-Flasher](https://github.com/jvitkauskas/m-flasher), and y
   screen reader.
 * **For Claude:** `AE-FM1.mcpb` lets the Claude desktop app explain, play and test the FM-1.
 
-The idea is Mark Barton's:
-[Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
+**Where it began:** in [Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton),
+Mark Barton argues that digital synthesis now has more precision and range than analog circuits ever did. Æ FM1 takes the next step:
+if nothing has to go wrong any more, what went wrong becomes something to play. How the quirks are modeled is Æ FM1's own work.
 
 ### Which file
 
 | File | What |
 | --- | --- |
-| `AE-FM1-0.11-beta-Installer.html` | The installer as one page, to keep. Open it in Chrome or Edge |
-| `AE-FM1-0.11-beta.zip` | Everything: installer, emulator, guide, assistant, firmware and licences |
+| `AE-FM1-0.11.1-beta-Installer.html` | The installer as one page, to keep. Open it in Chrome or Edge |
+| `AE-FM1-0.11.1-beta.zip` | Everything: installer, emulator, guide, assistant, firmware and licences |
 | `AE-FM1.mcpb` | For Claude. Double-click it with the Claude desktop app installed |
-| `ae-fm1-0.11-beta.fwsc` | The firmware by itself |
+| `ae-fm1-0.11.1-beta.fwsc` | The firmware by itself |
 
 ### Tested on an FM-1
 
@@ -59,7 +65,7 @@ By one person, on one FM-1:
 
 ### Not yet tested on an FM-1
 
-* The very package of this release. It is 0.11-dev with its own version number.
+* The very package of this release. It is 0.11-dev with the fix to TUNE's numbers.
 * CHIP HEAT all the way from cold to in tune, by ear, and in a warm room.
 * The newer FM-1s with the second kind of flash chip or screen. The firmware supports both.
 * USB audio, the screen reader, and the 20-minute break reminder. All were tested in the simulator only, or by fm1-base.
