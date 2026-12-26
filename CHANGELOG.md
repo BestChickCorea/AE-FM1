@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2-dev
+
+- **CHIP HEAT takes its time.** The chip warms in a minute, so the effect was gone in one. Now it warms a slower board, as in a
+  real instrument. How cold the FM-1 is when switched on decides how far out it is and how long it takes: some 25 minutes from
+  cold, less after a short stop. The LOAD page counts the minutes.
+
 ## 0.8.1-dev
 
 - **CHIP HEAT is about four times stronger,** and follows CONDITION in a straight line. In 0.8-dev a cold start put THRIFT PAD

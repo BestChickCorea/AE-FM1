@@ -62,7 +62,7 @@ static void w_screen(void)               /* the same things in the same order as
         wt("LOAD "), wn(plat_cpu_pct()), wt("%, PEAK "), wn(ui.peak), wt("%, "), wt(two_cores && plat_cpu2_on() ? "2 CORES" : "1 CORE");
         wt(", VOICES "), wn(lossy_active(&eng)), wt(", LATE "), wn(late - ui.late0), wt(", GAPS "), wn(plat_xruns()), wt(". ");
         if (chip.n) {                            /* tenths of a count; the log, minute:sensor */
-            wt("CHIP "), wn((uint32_t)chip_now()), wt(" WARM "), wn(set.warm), wt(" LOG");
+            wt("CHIP "), wn((uint32_t)chip_now()), wt(" BOARD "), wn((uint32_t)chip.board), wt(" WARM "), wn(set.warm), wt(" LEFT "), wn(set.warm ? chip_left() : 0u), wt(" LOG");
             for (k = 0; k < chip.n; k++)
                 wt(" "), wn(CHIP_MIN[k]), wt(":"), wn((uint32_t)chip.t[k]);
             wt(".");
