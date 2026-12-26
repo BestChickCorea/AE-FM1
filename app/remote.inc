@@ -40,7 +40,7 @@ static void w_screen(void)               /* the same things in the same order as
     const uint32_t now = plat_ms();
     uint32_t k, of;
     const uint32_t at = page_of(ui.page, &of);
-    char t[24];
+    char t[40];
     if (ui.saving)
         slot_tag(NSOUNDS + ui.to, t), wt("SAVE TO "), wt(t), wt(" "), wt(slot_name(NSOUNDS + ui.to));
     else if (now < ui.msg_until)
@@ -69,6 +69,17 @@ static void w_screen(void)               /* the same things in the same order as
             return;
         }
     }
+    if (ui.page == PG_MIDI) {
+        const float ext = gen_tempo(&gen, &eng);
+        wt("CLOCK ");
+        if (ext > 0.0f)
+            t[0] = 0, tenths(t, (int32_t)(ext * 10.0f + 0.5f)), wt(t), wt(" BPM");
+        else
+            wt("NONE");
+        wt(", BEND "), wn((uint32_t)(int32_t)(eng.bend * 100.0f)), wt("%, WHEEL "), wn((uint32_t)(eng.wheel * 127.0f + 0.5f)), wt(gen.pedal ? ", PEDAL DOWN. " : ", PEDAL UP. ");
+    }
+    if (ui.page == PG_TOUCH && teach.on)
+        wt(teach.on == 1u ? "LESSON: SOFTLY, " : "LESSON: HARD, "), wn(teach.n), wt(teach.top ? " OF 14, TOP 7. " : " OF 8. ");
     if (ui.page == PG_TOUCH && ui.vel) {     /* the last key: its number (1 to 27), velocity and reading, and the ends learned */
         wt("LAST KEY "), wn(ui.vel), wt(", READ "), wn(teach.raw), wt(", NUMBER "), wn(teach.key + 1u);
         wt(set.hard[0] ? ", LOWER TAUGHT " : ", LOWER "), wn((uint32_t)soft_of(0)), wt("-"), wn((uint32_t)hard_of(0));

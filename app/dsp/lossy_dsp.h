@@ -156,6 +156,10 @@ typedef struct {
     volatile uint32_t q_w, q_r;
     int8_t stack[16];
     uint32_t nstack, next, clock, env_at, rng;
+    /* a player's wheels, from outside: bend -1 .. 1 and its range in semitones; wheel 0 .. 1 and what it moves */
+    volatile float bend, bend_range, wheel;
+    volatile uint8_t wheel_to;           /* 0 vibrato, 1 the filter opens, 2 more of the sound's own LFO */
+    float bend_now, wheel_now, vib_ph;
     float last_pitch, lfo_ph;
     float morph[2], blend[2];            /* the two waves' places, gliding; how far between the two of its part */
     uint8_t part[2];                     /* 0 sine to triangle, 1 triangle to saw, 2 saw to pulse */

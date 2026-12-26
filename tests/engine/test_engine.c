@@ -653,9 +653,29 @@ static void t_alias(void)
     }
 }
 
+static double pitch_now(void) { return 1200 * log2(e.v[0].inc1 * SR / 220.0); }
+static void t_wheels(void)
+{
+    double lo = 1e9, hi = -1e9, dark, open; int i;
+    puts("\nThe wheels");
+    plain(&e, &m, 3); lossy_post_note(&e, 57, 100); lossy_render(&e, l, r, SEC(0.2));
+    const double at = pitch_now();
+    e.bend = 1, e.bend_range = 2; lossy_render(&e, l, r, SEC(0.2));
+    CHECK(fabs(pitch_now() - at - 200) < 0.5, "bend all the way up: %.1f cents", pitch_now() - at);
+    e.bend = -1, e.bend_range = 12; lossy_render(&e, l, r, SEC(0.2));
+    CHECK(fabs(pitch_now() - at + 1200) < 0.5, "and down, over an octave: %.1f", pitch_now() - at);
+    e.bend = 0; lossy_render(&e, l, r, SEC(0.2));
+    CHECK(fabs(pitch_now() - at) < 0.05, "let go: back (%.2f)", pitch_now() - at);
+    e.wheel = 1; lossy_render(&e, l, r, SEC(0.3));
+    for (i = 0; i < 1000; i++) { double c; lossy_render(&e, l, r, 32); c = pitch_now() - at; if (c < lo) lo = c; if (c > hi) hi = c; }
+    CHECK(lo < -46 && lo > -51 && hi > 46 && hi < 51, "VIBRATO: %.0f to %.0f cents", lo, hi);
+    set(&e, LP_CUTOFF, 50); e.wheel = 0; e.wheel_to = 1; lossy_render(&e, l, r, SEC(0.3)); lossy_render(&e, l, r, SEC(0.2)); dark = amp_at(l, SEC(0.2), 2200);
+    e.wheel = 1; lossy_render(&e, l, r, SEC(0.3)); lossy_render(&e, l, r, SEC(0.2)); open = amp_at(l, SEC(0.2), 2200);
+    CHECK(open > 3 * dark, "BRIGHT: the tenth harmonic %.1f times stronger", open / dark);
+}
 int main(void)
 {
-    t_clean(); t_seed(); t_filter(); t_bias(); t_drift(); t_rail(); t_board(); t_chip(); t_waves(); t_attack(); t_hand(); t_touch(); t_play(); t_cores(); t_alias();
+    t_clean(); t_seed(); t_filter(); t_bias(); t_drift(); t_rail(); t_board(); t_chip(); t_waves(); t_attack(); t_hand(); t_touch(); t_wheels(); t_play(); t_cores(); t_alias();
     printf("\n%d checks, %d failed\n", checks, bad);
     return bad != 0;
 }

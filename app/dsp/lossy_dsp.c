@@ -451,7 +451,7 @@ void lossy_control(lossy_t *e)
     static const float PLACE[4] = {(float)LW_SINE, (float)LW_TRI, (float)LW_SAW, (float)LW_PULSE};
     float wave[2];
     const lossy_mesh_t *m = &e->mesh[e->mesh_at];
-    float cond, prox, rail, bias, lfo, depth, own, base_oct, env_oct, kt, res, drive, comp, glide, pw, mix, hum = 0.0f;
+    float cond, prox, rail, bias, lfo, depth, own, base_oct, env_oct, kt, res, drive, comp, glide, pw, mix, hum = 0.0f, play_by, wheel_cut;
     float volts, osc, chip, warm_mean = 0.0f, load = 0.0f, edge, head, uni = e->p[LP_PLAY] == LM_UNISON ? 1.0f : 0.0f;
     uint32_t i, u;
 
@@ -522,7 +522,15 @@ void lossy_control(lossy_t *e)
     /* shared by the voices */
     e->lfo_ph = turns(e->lfo_ph + 0.1f * fm_exp2f((float)e->p[LP_LFO_RATE] * (7.6438562f / 127.0f)) * e->step_s);
     lfo = 1.0f - 4.0f * fm_fabsf(turns(e->lfo_ph + 0.25f) - 0.5f);
-    depth = slid(e, LP_LFO_DEPTH) * lfo;
+    e->bend_now += (e->bend * e->bend_range - e->bend_now) * 0.25f;          /* 3 ms: a wheel's steps are not heard */
+    e->wheel_now += (e->wheel - e->wheel_now) * 0.05f;
+    depth = (e->wheel_to == 2u ? fm_minf(1.0f, slid(e, LP_LFO_DEPTH) + e->wheel_now) : slid(e, LP_LFO_DEPTH)) * lfo;
+    wheel_cut = e->wheel_to == 1u ? 3.0f * e->wheel_now : 0.0f;              /* octaves */
+    play_by = e->bend_now;
+    if (e->wheel_to == 0u) {                                                 /* half a semitone each way, 5.5 times a second */
+        e->vib_ph = turns(e->vib_ph + 5.5f * e->step_s);
+        play_by += 0.5f * e->wheel_now * (1.0f - 4.0f * fm_fabsf(turns(e->vib_ph + 0.25f) - 0.5f));
+    }
     glide = unit(e, LP_GLIDE);
     glide = e->p[LP_GLIDE] ? 1.0f - fm_expf(-e->step_s * 4.6f / (0.002f + 0.5f * glide * glide * glide)) : 1.0f;
     base_oct = 4.3219281f + slid(e, LP_CUTOFF) * 9.9657842f + (e->p[LP_LFO_DEST] == LD_CUTOFF ? depth * 3.0f : 0.0f);
@@ -577,7 +585,7 @@ void lossy_control(lossy_t *e)
         cents = cond * own * (14.0f * t->pitch + (3.0f / 127.0f) * (float)e->key_tol[v->note & 0x7F]
                               + 6.0f * t->scale * (v->pitch - 60.0f) * (1.0f / 12.0f)) - 8.0f * sag - 25.0f * warm
                 - 17.0f * chip * (1.0f + 2.0f * t->tempco);      /* each voice by its own amount: a chord spreads as it warms */
-        f1 = v->pitch - 69.0f + e->tune + (cents + cond * own * d1) * 0.01f + (e->p[LP_LFO_DEST] == LD_PITCH ? depth * 2.0f : 0.0f);
+        f1 = v->pitch - 69.0f + e->tune + play_by + (cents + cond * own * d1) * 0.01f + (e->p[LP_LFO_DEST] == LD_PITCH ? depth * 2.0f : 0.0f);
         f2 = f1 + (float)e->p[LP_SEMI] + 0.01f * ((float)e->p[LP_DETUNE] + cond * own * (9.0f * t->pitch2 + d2 - d1));
         if (uni > 0.0f) {                                      /* six on one key: a little apart even when mint */
             f1 += ((float)i - 2.5f) * 0.02f;
@@ -627,7 +635,7 @@ void lossy_control(lossy_t *e)
         k = res * (1.0f + cond * 0.18f * t->res);
         cb = 1.0f + comp * k;
         cut = base_oct + kt * (1.0f + cond * 0.06f * t->track) * (v->pitch - 60.0f) * (1.0f / 12.0f)
-              + cond * (0.17f * t->cut + 0.02f * e->dr_now[i * 2u + 1u]) - 0.05f * sag - 0.08f * warm - 0.09f * chip + v->bright;
+              + cond * (0.17f * t->cut + 0.02f * e->dr_now[i * 2u + 1u]) - 0.05f * sag - 0.08f * warm - 0.09f * chip + v->bright + wheel_cut;
         for (u = 0; u < v->parts; u++) {
             const float g = fm_tanf(PI_F * fm_clampf(fm_exp2f(cut + env_oct * fenv[u]), 16.0f, 0.42f * e->sr) / e->sr);
             v->gs[u] = g * sing_trim(k, g);

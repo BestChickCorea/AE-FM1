@@ -245,11 +245,15 @@ void gen_note(gen_t *g, lossy_t *e, uint8_t *p, int32_t note, int32_t vel)
     const uint32_t w = (uint32_t)note >> 5 & 3u, bit = 1u << (note & 31);
     const int first = !(g->down[0] | g->down[1] | g->down[2] | g->down[3]);
     if (vel) {
-        g->down[w] |= bit;
+        g->down[w] |= bit, g->sus[w] &= ~bit;
         add(g, (uint32_t)note & 127u, first);      /* kept after the keys are let go, until the next chord */
     } else
         g->down[w] &= ~bit;
     if (!g->run || g->want == 2u) {
+        if (!vel && g->pedal) {
+            g->sus[w] |= bit;
+            return;
+        }
         lossy_note_on(e, note, vel);
         return;
     }
@@ -259,6 +263,79 @@ void gen_note(gen_t *g, lossy_t *e, uint8_t *p, int32_t note, int32_t vel)
         p[GC_KEY] = (uint8_t)note, g->moved = 1;
     }
 }
+void gen_pedal(gen_t *g, lossy_t *e, int down)
+{
+    uint32_t i;
+    g->pedal = (uint8_t)(down != 0);
+    for (i = 0; !down && i < 128u; i++)
+        if (g->sus[i >> 5] >> (i & 31u) & 1u)
+            lossy_note_off(e, (int32_t)i);
+    if (!down)
+        g->sus[0] = g->sus[1] = g->sus[2] = g->sus[3] = 0;
+}
+void gen_forget(gen_t *g)
+{
+    uint32_t i;
+    for (i = 0; i < 4u; i++)
+        g->down[i] = g->sus[i] = 0;
+    g->pedal = 0;
+}
+
+/* ---- a clock from outside ----
+ * 24 ticks to a beat, and they come unevenly: a computer sends them when it gets round to it, and they are read once a
+ * block. So the pattern is not stepped by them. It goes at the tempo they average to over a beat, and each tick only pulls
+ * it an eighth of the way to where it should be: smooth from step to step, and never adrift. */
+#define BEAT20 (1u << 20)
+#define T24 24000000.0f
+float gen_tempo(const gen_t *g, const lossy_t *e) { return g->follow && g->ext && g->beat > 0.0f ? 60.0f * e->sr / g->beat : 0.0f; }
+void gen_clock(gen_t *g, const lossy_t *e, uint32_t st, uint32_t t24)
+{
+    uint32_t at, k;
+    int32_t off;
+    if (!g->follow)
+        return;
+    if (st == 0xFCu) {
+        if (g->want == 1u)
+            g->want = 0, g->resume = 1;
+        return;
+    }
+    if (st == 0xFAu || st == 0xFBu) {
+        if (st == 0xFAu)
+            g->fresh = 1, g->wait = (int32_t)(e->sr * 0.15f), g->step = 0;
+        if (!g->want && (g->resume || g->follow == 2u))
+            g->want = 1;
+        g->resume = 0;
+        return;
+    }
+    if (st != 0xF8u)
+        return;
+    if (g->nt && t24 - g->t[(g->nt - 1u) % 25u] > (uint32_t)(T24 * 0.25f))
+        g->nt = 0;                       /* (it had stopped: a new count) */
+    g->t[g->nt % 25u] = t24;
+    k = g->nt < 24u ? g->nt : 24u;
+    if (k) {
+        const float beat = (float)(t24 - g->t[(g->nt - k) % 25u]) * (24.0f / T24) / (float)k * e->sr;
+        if (beat > e->sr * 0.18f && beat < e->sr * 3.1f)      /* 20 to 330 BPM */
+            g->beat = beat;
+    }
+    g->nt++;
+    if (g->nt >= 250u)
+        g->nt -= 200u;                   /* (25 goes into 200: the ring stays as it is) */
+    g->idle = 0;
+    if (g->fresh) {
+        g->fresh = 0, g->wait = 0, g->ticks = 0, g->pos = g->next = 0, g->len = 1u, g->step = 0, g->ext = 1;
+        return;
+    }
+    g->ticks++;
+    at = g->ticks / 24u * BEAT20 + g->ticks % 24u * BEAT20 / 24u;
+    off = (int32_t)(at - g->pos);
+    if (!g->ext || off > (int32_t)(BEAT20 / 4u) || off < -(int32_t)(BEAT20 / 4u))
+        g->pos = at, g->len = 0;         /* (len 0: the next step is found again) */
+    else
+        g->pos += (uint32_t)(off / 8);
+    g->ext = 1;
+}
+
 void gen_step(gen_t *g, lossy_t *e, const uint8_t *p, uint32_t frames)
 {
     static const uint8_t AT[GEN_MODES] = {GA_RATE, 0, GE_RATE, GT_RATE, 0};
@@ -267,14 +344,36 @@ void gen_step(gen_t *g, lossy_t *e, const uint8_t *p, uint32_t frames)
     float beat;
     if (want && !g->run) {               /* what is held becomes its chord, and stops sounding by itself */
         for (i = 0; i < 128u; i++)
-            if (g->down[i >> 5] >> (i & 31u) & 1u)
+            if ((g->down[i >> 5] | g->sus[i >> 5]) >> (i & 31u) & 1u)
                 lossy_note_off(e, (int32_t)i);
-        g->due = 0, g->step = 0;
+        g->sus[0] = g->sus[1] = g->sus[2] = g->sus[3] = 0;
+        g->due = 0, g->step = 0, g->resume = 0;
+        if (g->ext && !g->fresh) {       /* on the beat: this one if it has only just gone, else the next */
+            g->next = g->pos & ~(BEAT20 - 1u);
+            if (g->pos - g->next > BEAT20 / 12u)
+                g->next += BEAT20;
+            g->len = 1u;                 /* (found) */
+        }
     }
     if (g->run && (want != g->run || mode != g->was))              /* another pattern, or none: nothing left over */
         while (g->non)
             end_note(g, e, 0);
     g->run = (uint8_t)want, g->was = (uint8_t)mode;
+    if (g->ext) {
+        const float b = g->beat > 0.0f ? g->beat : e->sr * 60.0f / (float)p[GEN_TEMPO];
+        g->pos += (uint32_t)((float)frames * (float)BEAT20 / b + 0.5f);
+        g->idle += (int32_t)frames;
+        if (!g->follow || g->idle > (int32_t)(e->sr * 0.5f)) {               /* gone: on by itself, from here */
+            g->ext = 0, g->nt = 0, g->beat = 0.0f;
+            g->due = (int32_t)((float)(int32_t)(g->next - g->pos) * (1.0f / (float)BEAT20) * b * 256.0f);
+            if (g->due < 0 || !g->len)
+                g->due = 0;
+        }
+    }
+    if (g->wait > 0)
+        g->wait -= (int32_t)frames;
+    else
+        g->fresh = 0;                    /* (Start, and no clock after it) */
     if (!want)
         return;
     g->clock += frames;
@@ -282,13 +381,32 @@ void gen_step(gen_t *g, lossy_t *e, const uint8_t *p, uint32_t frames)
         hold(g, e, want == 2u ? SIX : g->held, want == 2u ? LOSSY_VOICES : g->nheld);
         return;
     }
-    beat = e->sr * 60.0f / (float)p[GEN_TEMPO] * (mode == GEN_CHORDS ? 0.5f : BEATS[p[AT[mode]] < 6u ? p[AT[mode]] : 0u]);
+    beat = (g->ext && g->beat > 0.0f ? g->beat : e->sr * 60.0f / (float)p[GEN_TEMPO]) * (mode == GEN_CHORDS ? 0.5f : BEATS[p[AT[mode]] < 6u ? p[AT[mode]] : 0u]);
     len = (uint32_t)beat;
     for (i = 0; i < g->non;)
         if ((int32_t)(g->off_at[i] - g->clock) <= 0)
             end_note(g, e, i);
         else
             i++;
+    if (g->fresh)
+        return;
+    if (g->ext) {
+        const uint32_t l = (uint32_t)((mode == GEN_CHORDS ? 0.5f : BEATS[p[AT[mode]] < 6u ? p[AT[mode]] : 0u]) * (float)BEAT20 + 0.5f);
+        if (g->len != l) {               /* another rate, or a jump: the next place on this rate's grid */
+            if (g->len != 1u) {
+                g->next = g->pos & ~(BEAT20 - 1u);
+                while ((int32_t)(g->next - g->pos) < -(int32_t)(BEAT20 / 48u))
+                    g->next += l;
+            }
+            g->len = l;
+        }
+        if ((int32_t)(g->next - g->pos) <= 0) {
+            step(g, e, p, len);
+            g->step++;
+            g->next += l;
+        }
+        return;
+    }
     if (g->due <= 0) {
         step(g, e, p, len);
         g->step++;

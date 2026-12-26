@@ -28,7 +28,7 @@ async function usbLinks() {
     .filter(p => p.o >= 0 && like(p.name) < 9 && !/bluetooth/i.test(p.name)).sort((a, b) => like(a.name) - like(b.name))
     .map(p => () => {
       const input = new midi.Input(), output = new midi.Output();
-      const link = { onmessage: null, send: d => output.sendMessage(d), close() { try { input.closePort(); output.closePort(); input.destroy?.(); output.destroy?.(); } catch (_) { /* unplugged */ } } };
+      const link = { onmessage: null, send: d => output.sendMessage(d), midi: d => output.sendMessage(d), close() { try { input.closePort(); output.closePort(); input.destroy?.(); output.destroy?.(); } catch (_) { /* unplugged */ } } };
       input.ignoreTypes(false, true, true);
       input.on('message', (_, d) => { if (d[0] === 0xF0 && link.onmessage) link.onmessage(d); });
       input.openPort(p.i); output.openPort(p.o);
@@ -130,7 +130,7 @@ const kept = f => async (args, say) => { const back = await keep(); let r, after
 
 const LEAVE = 'setup.screen';
 const WALK = { HOME: ['AE FM1'], EDIT: ['OSCILLATORS', 'OSCILLATORS', 'OSCILLATORS'], ENV: ['FILTER', 'FILTER', 'FILTER ENVELOPE', 'AMP ENVELOPE'], LFO: ['LFO'],
-  SEQ: ['VOICES', 'VOICES'], FX: ['CHORUS AND DELAY', 'REVERB'], GLO: ['THE BOARD', 'SUPPLY AND DRIFT', 'LOAD', 'SETTINGS', 'SETTINGS', 'TOUCH'], ARP: ['ARPEGGIO', 'CHORDS', 'EUCLID', 'TURING', 'HOLD'] };
+  SEQ: ['VOICES', 'VOICES'], FX: ['CHORUS AND DELAY', 'REVERB'], GLO: ['THE BOARD', 'SUPPLY AND DRIFT', 'LOAD', 'SETTINGS', 'SETTINGS', 'TOUCH', 'MIDI'], ARP: ['ARPEGGIO', 'CHORDS', 'EUCLID', 'TURING', 'HOLD'] };
 const FIRST = { ARP: 'pattern.play' };                                     /* (opens where it was left) */
 const checkPages = kept(async (_, say) => {
   const bad = [];
@@ -386,7 +386,55 @@ const checkLoad = kept(async ({ seconds = 30 }, say) => {
 });
 
 const report = f => async (args, say) => { const { text, bad } = await f(args, say); return `${text}\n${verdict(bad)}`; };
-const CHECKS = [['Pages', checkPages], ['Knobs', checkKnobs], ['Controls', checkControls], ['Lights', checkLights], ['Edits', checkEdits], ['Notes', checkNotes], ['Patterns', checkPatterns], ['Sounds', checkSounds], ['Load', checkLoad]];
+/* plain MIDI, as a keyboard or a DAW sends it: the wheels and the pedal by what the MIDI page reads back, the clock by the notes */
+const checkMidi = kept(async (_, say) => {
+  const bad = [], KEYS = ['setup.midi_channel', 'setup.bend', 'setup.clock'], had = KEYS.map(k => ae.get(k));
+  const midi = (...m) => ae.link.midi(m), clockNow = () => (sim() ? sim().ms : performance.now());
+  const ticks = async (n, bpm) => {                                        /* sent when they are due, however late the last was */
+    const t0 = clockNow();
+    for (let i = 0; i < n; i++) { const left = t0 + i * 2500 / bpm - clockNow(); if (left > 0) await wait(left); midi(0xF8); }
+  };
+  const page = async want => { await wait(80); const s = await ae.screen(); for (const w of want) if (!w.test(s)) bad.push(`after ${want.what}: the MIDI page should say ${w}, and says: ${s.match(/CLOCK [^]*?PEDAL \w+/)?.[0] ?? s}`); };
+  const on = (what, ...w) => Object.assign(w, { what });
+  let bpmRead = '', notes = 0;
+  try {
+    await ae.set([['setup.midi_channel', 1], ['setup.bend', 2], ['setup.clock', 1], ['voice.play', 0], ['amp_env.release', 20]]);
+    await press('HOME');
+    for (let i = 0; i < 9 && (await ae.where()).name !== 'MIDI'; i++) await press('GLO');
+    say?.(1, 5, 'the wheels');
+    midi(0xE0, 127, 127); await page(on('bend all the way up', /BEND 100%/));
+    midi(0xE0, 0, 0); await page(on('bend all the way down', /BEND -100%/));
+    midi(0xE0, 0, 64); midi(0xB0, 1, 127); await page(on('bend let go and the wheel up', /BEND 0%/, /WHEEL 127/));
+    midi(0xE3, 127, 127); await page(on('a bend on another channel', /BEND 0%/));
+    midi(0xB0, 121, 0); await page(on('reset all controllers', /WHEEL 0,/));
+    say?.(2, 5, 'the pedal');
+    midi(0xB0, 64, 127); for (const n of [60, 64, 67]) midi(0x90, n, 90); await wait(80); for (const n of [60, 64, 67]) midi(0x80, n, 0);
+    await wait(600);
+    let v = (await ae.load()).voices;
+    if (v !== 3) bad.push(`three keys let go with the pedal down: ${v} voices sound, expected 3`);
+    await page(on('the pedal down', /PEDAL DOWN/));
+    midi(0xB0, 64, 0); if (!await quiet()) bad.push('the pedal let go: a voice was left sounding');
+    say?.(3, 5, 'the clock');
+    await ae.set([['pattern.play', 0], ['arp.rate', 3], ['arp.octaves', 0], ['pattern.tempo', 60]]);
+    midi(0xFA); await ticks(48, 132);
+    await press('PLAY'); await ticks(24, 132);
+    const n0 = (await ae.load()).notes; await ticks(240, 132);
+    const s = await ae.screen(); notes = ((await ae.load()).notes - n0 + 16384) % 16384;
+    bpmRead = s.match(/CLOCK ([\d.]+) BPM/)?.[1] ?? 'none';
+    if (!(Math.abs(bpmRead - 132) < 3)) bad.push(`a clock at 132 BPM: the MIDI page reads ${bpmRead}`);
+    if (Math.abs(notes - 40) > 3) bad.push(`ten beats of clock: ${notes} notes, expected about 40`);
+    say?.(4, 5, 'Stop and Start');
+    midi(0xFC); await wait(120); if ((await ae.state()).playing) bad.push('Stop: the pattern went on');
+    midi(0xFA); await ticks(12, 132); if (!(await ae.state()).playing) bad.push('Start after Stop: the pattern did not come back');
+    await press('PLAY'); midi(0xFA); await ticks(6, 132); if ((await ae.state()).playing) bad.push('FOLLOW: Start started a pattern that was not playing');
+    if (!await quiet()) bad.push('after the clock: a voice was left sounding');
+  } finally {
+    midi(0xFC); midi(0xE0, 0, 64); midi(0xB0, 1, 0); midi(0xB0, 64, 0); await wait(60);
+    await ae.set(KEYS.map((k, i) => [k, had[i]]));
+  }
+  return { bad, text: `Pitch bend both ways, the mod wheel, another channel, the sustain pedal, and a clock at 132 BPM with Stop and Start, sent as a keyboard and a DAW would (the FM-1 read ${bpmRead} BPM and played ${notes} notes in ten beats).` };
+});
+const CHECKS = [['Pages', checkPages], ['Knobs', checkKnobs], ['Controls', checkControls], ['Lights', checkLights], ['Edits', checkEdits], ['Notes', checkNotes], ['Patterns', checkPatterns], ['MIDI', checkMidi], ['Sounds', checkSounds], ['Load', checkLoad]];
 async function checkEverything(args, say) {
   const all = [], out = [`Æ FM1 ${ae.version}${sim() ? ', in the emulator' : ', on an FM-1'}.`];
   for (const [name, f] of CHECKS) {
@@ -444,6 +492,7 @@ const TOOLS = [
   { name: 'check_edits', title: 'Check edits and Compare', description: `Changes a sound and checks that it is marked, compared, and still there after leaving it; and SEL's latch. An edit already waiting at another sound is lost. ${BACK}`, props: {}, run: report(checkEdits) },
   { name: 'check_notes', title: 'Check for stuck notes', description: `Too many notes at once, quick ones, each voice mode, and PLAY each way: counts voices and checks that none is left sounding. ${BACK}`, props: {}, run: report(checkNotes) },
   { name: 'check_patterns', title: 'Check the patterns\' timing', description: `Starts the arpeggiator, chords, Euclid and Turing and counts their notes against the tempo. ${BACK}`, props: {}, run: report(checkPatterns) },
+  { name: 'check_midi', title: 'Check MIDI', description: `Sends pitch bend, mod wheel, sustain pedal and a clock as a keyboard and a DAW would, and checks what the FM-1 does with them. ${BACK}`, props: {}, run: report(checkMidi) },
   { name: 'check_sounds', title: 'Check the built-in sounds', description: `Plays a chord on every built-in sound. ${BACK}`, props: { seconds: { type: 'number', minimum: 0.2, maximum: 4 } }, run: report(checkSounds) },
   { name: 'check_load', title: 'Check the load', description: `Holds six notes on STRESS TEST and watches the load, late blocks, audio gaps and both cores. ${BACK}`, props: { seconds: { type: 'integer', minimum: 3, maximum: 300 } }, run: report(checkLoad) },
   { name: 'check_everything', title: 'Check everything', description: `Every check, one after another. ${BACK} A few minutes on an FM-1: tell the person before you start, and if it is moved to the background, wait for its result rather than starting it again.`, props: {}, run: checkEverything },

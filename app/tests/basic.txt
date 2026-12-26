@@ -311,6 +311,8 @@ tap GLO
 wait 1800
 tap GLO
 wait 80
+tap GLO
+wait 80
 expect page 15
 shot l_load.png
 tap HOME

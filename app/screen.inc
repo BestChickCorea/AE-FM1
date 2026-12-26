@@ -315,6 +315,29 @@ static void chord_text(int32_t y, uint32_t face)       /* HOLD's: the notes' nam
         x = cv_text(x, y, FACE[face].f, t, C_HI) + 10;
     }
 }
+static void tempo_text(char *t)          /* the tempo it goes at */
+{
+    const float ext = gen_tempo(&gen, &eng);
+    if (ext > 0.0f)
+        t[0] = 0, cat(t, "MIDI "), num((int32_t)(ext + 0.5f), t + 5);
+    else
+        gen_text(GEN_TEMPO, gen_p[GEN_TEMPO], t);
+}
+static void v_midi(void)                 /* what is coming in */
+{
+    const float ext = gen_tempo(&gen, &eng);
+    const int32_t b = (int32_t)(eng.bend * 75.0f), w = (int32_t)(eng.wheel * 150.0f);
+    char t[24] = "";
+    if (ext > 0.0f)
+        cat(t, "CLOCK "), tenths(t, (int32_t)(ext * 10.0f + 0.5f)), cat(t, " BPM");
+    else
+        cat(t, SET_V(S_CLOCK) ? "NO CLOCK" : "ITS OWN CLOCK");
+    cv_text(10, 6, &FONT_M, t, ext > 0.0f ? C_WHITE : C_GRAY);
+    cv_text(10, 36, &FONT_S, "BEND", C_GRAY), cv_rect(76, 40, 151, 10, C_LINE);
+    cv_rect(b < 0 ? 151 + b : 151, 40, b < 0 ? -b : b + 1, 10, C_HI), cv_rect(151, 37, 1, 16, C_GRAY);
+    cv_text(10, 58, &FONT_S, "WHEEL", C_GRAY), cv_rect(76, 62, 151, 10, C_LINE), cv_rect(76, 62, w, 10, C_HI);
+    cv_text(10, 80, &FONT_S, "PEDAL", C_GRAY), cv_text(76, 80, &FONT_S, gen.pedal ? "DOWN" : "UP", gen.pedal ? C_HI : C_GRAY);
+}
 static void v_gen(void)                  /* the pattern: what it plays, and where it is now */
 {
     const uint8_t *p = gen_p;
@@ -322,7 +345,7 @@ static void v_gen(void)                  /* the pattern: what it plays, and wher
     const int run = gen.want == 1u, still = SET_V(S_LOWMO);
     uint32_t i, n;
     char t[16];
-    gen_text(GEN_TEMPO, p[GEN_TEMPO], t);
+    tempo_text(t);
     if (ui.page != PG_HOLD)
         cv_text(232 - text_w(&FONT_S, t), 98, &FONT_S, t, C_GRAY);
     cv_text(8, 98, &FONT_S, run ? "PLAYING" : "STOPPED", run ? C_HI : C_GRAY);
@@ -413,6 +436,7 @@ static void v_page(void)
     case PG_VOICE: case PG_VOICE2: case PG_LFO: case PG_SUPPLY: v_voices(); break;
     case PG_LOAD: v_load(); break;
     case PG_TOUCH: v_touch(); break;
+    case PG_MIDI: v_midi(); break;
     case PG_ARP: case PG_CHORDS: case PG_EUCLID: case PG_TURING: case PG_HOLD: v_gen(); break;
     case PG_FX1: case PG_FX2:
         wrap_text(12, 14, 216, &FONT_S, 20, 4, ui.page == PG_FX1 ? "The chorus is an old delay chip: dull, a little noisy, its sides not quite alike. Each repeat is darker and thicker."

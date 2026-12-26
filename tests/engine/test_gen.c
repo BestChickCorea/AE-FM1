@@ -2,6 +2,7 @@
 /* The patterns (app/dsp/ae_gen.c): in time, in order, and nothing left sounding. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "ae_gen.h"
 static lossy_t e;
@@ -28,6 +29,56 @@ static void run(double s)
 }
 static void keys(const int *k, int on) { for (; *k; k++) gen_note(&g, &e, p, *k, on ? 100 : 0); }
 static int gates(void) { int i, c = 0; for (i = 0; i < 6; i++) c += e.v[i].gate; return c; }
+/* a computer's clock: ticks up to jit ms late, read once a block of 128 as on the FM-1. Returns when each step began */
+static double clk_next, clk_tick, now_s; static uint32_t jr = 7;
+static double jitter(double ms) { jr = jr * 1664525u + 1013904223u; return (jr >> 8) / 16777216.0 * ms / 1000; }
+static void clocked(double s, double bpm, double jit, int on)
+{
+    const double end = now_s + s; uint32_t i;
+    while (now_s < end) {
+        while (on && clk_tick <= now_s) { gen_clock(&g, &e, 0xF8, (uint32_t)(uint64_t)(clk_tick * 24e6)); clk_next += 60 / bpm / 24; clk_tick = clk_next + jitter(jit); }
+        for (i = 0; i < 4; i++) { const uint32_t was = g.notes; gen_step(&g, &e, p, LOSSY_STEP); if (g.notes != was && n < 4096u) tune[n] = g.last, when[n++] = t; lossy_control(&e); t += LOSSY_STEP; }
+        now_s += 128 / 44117.647;
+    }
+}
+static void t_clock(void)
+{
+    static const int C4[] = {60, 64, 67, 0};
+    uint32_t i, a; double worst = 0, d;
+    puts("\nA clock from outside");
+    begin(); g.follow = 1; now_s = 1; clk_next = clk_tick = 1;
+    p[GEN_MODE] = GEN_ARP, p[GA_RATE] = 3, p[GEN_TEMPO] = 60;
+    keys(C4, 1), keys(C4, 0);
+    gen_clock(&g, &e, 0xFA, 0); clocked(2, 140, 3, 1);
+    CHECK(fabs(gen_tempo(&g, &e) - 140) < 2, "140 BPM, 3 ms uneven: read as %.1f", gen_tempo(&g, &e));
+    n = 0; g.want = 1; clocked(60, 140, 3, 1);
+    CHECK(abs((int)n - 560) <= 2, "a minute of quarter beats: %u notes, 560 expected", n);
+    for (i = 9; i < n; i++) { d = (when[i] - when[i - 1]) / 44117.647 * 1000 - 60000 / 140.0 / 4; if (fabs(d) > worst) worst = fabs(d); }
+    CHECK(worst < 4, "from step to step at most %.1f ms uneven", worst);
+    d = fmod(when[n - 1] / 44117.647 * 140 / 60 * 4 + 0.5, 1) - 0.5;
+    CHECK(fabs(d) < 0.12, "after it all, %.0f ms off the clock's own grid", d * 60000 / 140 / 4);
+    gen_clock(&g, &e, 0xFC, 0); clocked(0.2, 140, 3, 1);
+    CHECK(!g.want && !gates(), "Stop: it stops, nothing held");
+    n = 0; gen_clock(&g, &e, 0xFA, 0); a = t; clocked(1, 140, 0, 1);
+    CHECK(g.want == 1 && n && (when[0] - a) / 44117.647 < 0.03 && tune[0] == 60, "Start: it goes on, from the first note, %.0f ms after", n ? (when[0] - a) / 44.117647 : -1);
+    clocked(4, 90, 2, 1); n = 0; clocked(20, 90, 2, 1);
+    CHECK(abs((int)n - 120) <= 1, "the tempo changed to 90: %u notes in 20 s, 120 expected", n);
+    n = 0; clocked(0.6, 90, 0, 0); n = 0; clocked(10, 90, 0, 0);
+    CHECK(!g.ext && abs((int)n - 40) <= 1, "the clock gone: on at its own 60 BPM, %u notes in 10 s", n);
+    g.want = 0; clocked(0.1, 90, 0, 0); gen_clock(&g, &e, 0xFA, 0); clocked(0.3, 90, 0, 0);
+    CHECK(!g.want, "FOLLOW: Start does not start what was not playing");
+    g.follow = 2; n = 0; gen_clock(&g, &e, 0xFA, 0); clocked(1.05, 90, 0, 0);
+    CHECK(g.want == 1 && n >= 3 && n <= 5, "START, and no clock after it: it plays at its own tempo (%u notes)", n);
+    g.follow = 0; g.want = 0; clocked(0.1, 90, 0, 0); clk_next = clk_tick = now_s; clocked(1, 90, 0, 1); gen_clock(&g, &e, 0xFA, 0);
+    CHECK(!g.ext && !g.want && gen_tempo(&g, &e) == 0, "OWN: a clock changes nothing");
+    /* the pedal */
+    begin(); keys(C4, 1); clocked(0.1, 90, 0, 0); gen_pedal(&g, &e, 1); keys(C4, 0); clocked(0.2, 90, 0, 0);
+    CHECK(gates() == 3, "the pedal down, the keys let go: %d still held", gates());
+    gen_note(&g, &e, p, 60, 100); clocked(0.05, 90, 0, 0); gen_pedal(&g, &e, 0); clocked(0.05, 90, 0, 0);
+    CHECK(gates() == 1, "the pedal up: only the key still down (%d)", gates());
+    gen_note(&g, &e, p, 60, 0); gen_pedal(&g, &e, 1); gen_note(&g, &e, p, 62, 100); gen_note(&g, &e, p, 62, 0); g.want = 1; clocked(0.3, 90, 0, 0); g.want = 0; clocked(0.05, 90, 0, 0); gen_pedal(&g, &e, 0); clocked(0.05, 90, 0, 0);
+    CHECK(!gates(), "PLAY started and stopped with the pedal down: nothing left (%d)", gates());
+}
 int main(void)
 {
     static const int A[] = {60, 64, 67, 0}, B[] = {50, 53, 57, 60, 0};
@@ -103,6 +154,7 @@ int main(void)
         }
         CHECK(!bad, "300 runs of playing while POLY, MONO and UNISON change: %u left a note on", bad);
     }
+    t_clock();
     printf("\n%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

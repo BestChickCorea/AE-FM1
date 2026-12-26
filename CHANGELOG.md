@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10-dev
+
+- **Fuller MIDI,** with a page of its own at the end of GLO's.
+  - Pitch bend, 0 to 24 semitones (2 to begin with).
+  - The mod wheel: VIBRATO, BRIGHT (opens the filter) or LFO (brings in the sound's own).
+  - The sustain pedal, for the FM-1's keys too.
+  - Clock: patterns follow the computer's tempo, smoothed, and stop and go on with it. CLOCK is OWN, FOLLOW or START; START starts
+    them with it as well. Without a clock they keep their own tempo.
+  - SEL + HOME, or a new USB connection, puts the wheels and the pedal back at rest.
+- MIDI CHAN moved from SETTINGS to the MIDI page.
+- The TOUCH lesson's first message was cut short. The assistant can see how far a lesson is, and has a new check, check_midi.
+
 ## 0.9.1-dev
 
 - **Each of the top 7 keys has its own soft and hard.** They read lower toward the edge (struck hard on one FM-1: F 123, F# 102,

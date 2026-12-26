@@ -26,7 +26,7 @@ check((await rpc('tools/call', { name: 'nonsense' })).error.code === -32602, 'an
 
 await tool('fm1_status', {}, /Sound: F02 THRIFT PAD\. The same kind[^\n]*\nPage: AE FM1\. Octave 0\. Buttons lit: HOME\.[^]*PLAY is stopped: ARP at 110 BPM[^]*Both cores/);
 await tool('read_screen', {}, /^F02 THRIFT PAD\. AE FM1\. K1 CONDITION 92\./);
-check((await tool('list_parameters', {}, /osc\.wave1[^]*osc\.start[^]*turing\.rate[^]*setup\.theme[^]*setup\.hold/)).split('\n').length === 77, 'every control listed');
+check((await tool('list_parameters', {}, /osc\.wave1[^]*osc\.start[^]*turing\.rate[^]*setup\.theme[^]*setup\.hold/)).split('\n').length === 80, 'every control listed');
 await tool('list_parameters', { search: 'proximity' }, /^macro\.proximity \(PROXIMITY\): 46 now\. 0 to 127\./);
 await tool('list_parameters', { search: 'zebra' }, /Nothing matches/, { fails: true });
 await tool('set_parameters', { changes: [{ name: 'osc.wave1', value: 'saw' }, { name: 'board.layout', value: 'cramped' }, { name: 'filter.cutoff', value: 500 }, { name: 'osc.semitone', value: '-12' }] },
@@ -62,16 +62,17 @@ await tool('silence', {}, /Silent/);
 await tool('press_button', { button: 'OCT+' }, /OCTAVE 1/);
 await tool('set_parameters', { changes: [{ name: 'filter.cutoff', value: 33 }, { name: 'macro.condition', value: 77 }] }, /33/);
 const B = 'THRIFT PAD is back as it was, unsaved changes included[^]*\\nNo problems\\.$';
-await tool('check_pages', {}, new RegExp(`^Every page button pressed[^]*\\(32 pages\\)[^]*${B}`));
+await tool('check_pages', {}, new RegExp(`^Every page button pressed[^]*\\(33 pages\\)[^]*${B}`));
 await tool('check_knobs', {}, new RegExp(`knobs on their pages[^]*${B}`));
-await tool('check_controls', {}, new RegExp(`^76 controls[^]*${B}`));
+await tool('check_controls', {}, new RegExp(`^79 controls[^]*${B}`));
 await tool('check_lights', {}, new RegExp(B));
 await tool('check_edits', {}, new RegExp(B));
 await tool('check_notes', {}, new RegExp(B));
 await tool('check_patterns', {}, new RegExp(`ARP 40, CHORDS 30, EUCLID 20, TURING 20[^]*${B}`));
+await tool('check_midi', {}, new RegExp(`^Pitch bend both ways[^]*40 notes in ten beats[^]*${B}`));
 await tool('check_sounds', { seconds: 0.3 }, /^34 factory sounds[^]*Measured[^]*\nNo problems\.$/);
 await tool('check_load', { seconds: 5 }, new RegExp(`six notes held for 5 s[^]*${B}`));
-await tool('check_everything', { seconds: 3 }, /## Pages[^]*## Knobs[^]*## Controls[^]*## Lights[^]*## Edits[^]*## Notes[^]*## Patterns[^]*## Sounds[^]*## Load[^]*## In all\nNo problems\.$/, { _meta: { progressToken: 'x' } });
+await tool('check_everything', { seconds: 3 }, /## Pages[^]*## Knobs[^]*## Controls[^]*## Lights[^]*## Edits[^]*## Notes[^]*## Patterns[^]*## MIDI[^]*## Sounds[^]*## Load[^]*## In all\nNo problems\.$/, { _meta: { progressToken: 'x' } });
 check(progress > 0, 'progress is told during a long check');
 await tool('fm1_status', {}, /F02 THRIFT PAD[^]*Octave \+1[^]*stopped: TURING at 90 BPM/);
 await tool('list_parameters', { search: 'cutoff' }, /filter\.cutoff \(CUTOFF\): 33 now/);

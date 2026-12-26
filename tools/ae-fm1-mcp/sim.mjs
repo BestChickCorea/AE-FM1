@@ -51,6 +51,8 @@ export function simLink(path, { live = false } = {}) {
       if (ex.web_sx_in(bytes.length) < 0) throw new Error('not a frame');
       link.run(6);                       // (the main loop takes it at its next turn)
     },
+    /* a plain MIDI message, as a keyboard or a computer sends it */
+    midi([st, d1 = 0, d2 = 0]) { ex.web_midi_in(0, ((st >> 4) | (st << 8) | (d1 << 16) | (d2 << 24)) >>> 0); },
     close() { clearInterval(link.timer); },
   };
   link.run(700);

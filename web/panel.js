@@ -341,7 +341,7 @@ $('midiBtn').addEventListener('click', async () => {
   if (!navigator.requestMIDIAccess) { msg('This browser has no Web MIDI (Chrome, Edge and Firefox do).', true); return; }
   try {
     const acc = await navigator.requestMIDIAccess();
-    const hook = () => { let n = 0; acc.inputs.forEach(inp => { n++; inp.onmidimessage = ev => { const [st, d1 = 0, d2 = 0] = ev.data; if (st >= 0xF0) return; send({ type: 'midi', st, d1, d2 }); }; }); msg(n ? `MIDI in: ${n} input${n > 1 ? 's' : ''} connected.` : 'No MIDI inputs found.'); };
+    const hook = () => { let n = 0; acc.inputs.forEach(inp => { n++; inp.onmidimessage = ev => { const [st, d1 = 0, d2 = 0] = ev.data; if (st >= 0xF0 && ![0xF8, 0xFA, 0xFB, 0xFC].includes(st)) return; send({ type: 'midi', st, d1, d2 }); }; }); msg(n ? `MIDI in: ${n} input${n > 1 ? 's' : ''} connected.` : 'No MIDI inputs found.'); };
     hook(); acc.onstatechange = hook;
   } catch (e) { msg('MIDI was not allowed: ' + e.message, true); }
 });

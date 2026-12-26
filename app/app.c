@@ -42,8 +42,9 @@ typedef struct {
     uint16_t warm;                       /* the chip's sensor once this FM-1 has warmed up, tenths; 0 not learned (chip_step) */
     int8_t t9;
     uint8_t soft[2], hard[2];            /* the player's touch, taught (touch_teach): the lower 20 keys, the top 7; 0 not */
-    uint8_t rsv[1];                      /* (up to 0.9 it ended here: 32 bytes, still read) */
-    uint8_t soft7[7], hard7[7], rsv2[2]; /* each of the top 7 keys for itself; 0 not taught */
+    int8_t m10;                          /* the tenth setting. (Up to 0.9 it ended here: 32 bytes, still read) */
+    uint8_t soft7[7], hard7[7];          /* each of the top 7 keys for itself; 0 not taught */
+    int8_t m11[2];                       /* the eleventh and twelfth. The last three are version 2's: 0 before */
 } settings_t;
 #define SET_OLD 32
 _Static_assert(sizeof(settings_t) == 48u && sizeof(settings_v1_t) != SET_OLD && sizeof(patch_t) % 4u == 0u, "stored sizes: a change needs a new version");
@@ -55,7 +56,8 @@ static PLAT_POOL lossy_fxmem_t fxmem;
 static PLAT_POOL lossy_t eng;
 static PLAT_POOL patch_t user[NUSER];
 static settings_t set;
-#define SET_V(i) (*((i) < 8u ? &set.s8[i] : &set.t9))
+static int8_t *set_v(uint32_t i) { return i < 8u ? &set.s8[i] : i == 8u ? &set.t9 : i == 9u ? &set.m10 : &set.m11[i - 10u]; }
+#define SET_V(i) (*set_v(i))
 static int heat_stays(void);              /* screen.inc */
 static void touch_teach(void);
 static char name[16];
@@ -78,7 +80,14 @@ static void note_in(int32_t note, int32_t vel)       /* the main loop's */
     nq_w = nq_w + 1u;
 }
 
+#ifdef PLAT_HOST                         /* (the simulator stamps MIDI by the wall clock, but runs by its own) */
+static uint32_t rendered;
+static uint32_t midi_when(void) { return (uint32_t)((uint64_t)rendered * 24000000u / 44118u); }
+#else
+static uint32_t midi_when(void) { return plat_midi_in_t24(); }
+#endif
 static volatile uint8_t let_go;          /* the render lets every held key go */
+static volatile uint8_t wheels_home;     /* and the wheels and the pedal back at rest */
 static volatile uint8_t midi_ch;         /* 0: every channel; the settings' */
 static float mix_b[LOSSY_STEP];
 static void cpu1_job(uint32_t arg) { (void)arg; PLAT_FAR(lossy_voices)(&eng, LOSSY_SPLIT, LOSSY_VOICES, mix_b); }
@@ -90,19 +99,36 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     float a[LOSSY_STEP], l[LOSSY_STEP], r[LOSSY_STEP];
     uint32_t pkt, i, at;
     int port;
+#ifdef PLAT_HOST
+    rendered += n;
+#endif
     while (plat_midi_in(&pkt, &port)) {
         const uint32_t ch = midi_ch, st = pkt >> 8 & 0xF0u, d1 = pkt >> 16 & 0x7Fu, d2 = pkt >> 24 & 0x7Fu;
+        if (st == 0xF0u) {               /* the clock belongs to no channel */
+            gen_clock(&gen, &eng, pkt >> 8 & 0xFFu, midi_when());
+            continue;
+        }
         if (ch && (pkt >> 8 & 15u) != ch - 1u)
             continue;
         if (st == 0x90u && d2)
             gen_note(&gen, &eng, gen_p, (int32_t)d1, (int32_t)d2);
         else if (st == 0x80u || st == 0x90u)
             gen_note(&gen, &eng, gen_p, (int32_t)d1, 0);
+        else if (st == 0xE0u)
+            eng.bend = (float)((int32_t)(d2 << 7 | d1) - 8192) * (d2 >= 64u ? 1.0f / 8191.0f : 1.0f / 8192.0f);
+        else if (st == 0xB0u && d1 == 1u)
+            eng.wheel = (float)d2 * (1.0f / 127.0f);
+        else if (st == 0xB0u && d1 == 64u)
+            gen_pedal(&gen, &eng, d2 >= 64u);
+        else if (st == 0xB0u && d1 == 121u)
+            wheels_home = 1;
         else if (st == 0xB0u && (d1 == 120u || d1 == 123u)) {
-            gen.down[0] = gen.down[1] = gen.down[2] = gen.down[3] = 0;
+            gen_forget(&gen);
             lossy_all_off(&eng);
         }
     }
+    if (wheels_home || let_go)           /* another computer, another channel: no one is left to bring them back */
+        wheels_home = 0, eng.bend = 0.0f, eng.wheel = 0.0f, gen_pedal(&gen, &eng, 0);
     if (let_go) {
         let_go = 0;
         for (i = 0; i < 128u; i++)
@@ -143,7 +169,7 @@ void app_overload(void)
     else if (n & 1u)
         eng.shed = 1;
 }
-void app_panic(void) { gen.want = 0; gen.down[0] = gen.down[1] = gen.down[2] = gen.down[3] = 0; lossy_all_off(&eng); }
+void app_panic(void) { gen.want = 0, gen.resume = 0; gen_forget(&gen); wheels_home = 1; lossy_all_off(&eng); }
 
 /* ----------------------------------------------------------------- sounds --- */
 static void copy_name(char *to, const char *from)
@@ -239,6 +265,8 @@ static void setup_apply(void)
     midi_ch = (uint8_t)SET_V(S_CH);
     eng.tune = (float)SET_V(S_TUNE) * 0.01f;
     eng.touch = SET_V(S_TOUCH) != 0;
+    eng.bend_range = (float)SET_V(S_BEND), eng.wheel_to = (uint8_t)SET_V(S_WHEEL);
+    gen.follow = (uint8_t)SET_V(S_CLOCK);
     theme_set((uint32_t)SET_V(S_THEME));
 }
 
@@ -380,8 +408,11 @@ static void storage_load(void)
     memset(&set, 0, sizeof set);
     if (n == SET_OLD)
         memset((uint8_t *)&k + SET_OLD, 0, sizeof k - SET_OLD);
-    if ((n == (int)sizeof k.v2 || n == SET_OLD) && k.v2.magic == SET_MAGIC && k.v2.version == 1u) {
+    if ((n == (int)sizeof k.v2 || n == SET_OLD) && k.v2.magic == SET_MAGIC && (k.v2.version == 1u || k.v2.version == 2u)) {
         set = k.v2;
+        if (set.version == 1u)
+            for (i = S_BEND; i <= S_CLOCK; i++)
+                SET_V(i) = (int8_t)SET_PARAM[i].def;
     } else {
         const int id = plat_dev_id();
         set.seed = set.old_seed = id < 0 ? 0xF311u : 65536u + (uint32_t)id;     /* this FM-1's own parts */
@@ -392,7 +423,7 @@ static void storage_load(void)
         if (n == (int)sizeof k.v1 && k.v1.magic == MAGIC)           /* up to 0.6 */
             set.seed = set.old_seed = k.v1.seed, set.slot = k.v1.slot, set.octave = k.v1.octave, set.nsounds = k.v1.nsounds ? k.v1.nsounds : 12u;
     }
-    set.magic = SET_MAGIC, set.version = 1;
+    set.magic = SET_MAGIC, set.version = 2;
     for (i = 0; i < SET_NP; i++)
         if (SET_V(i) < SET_PARAM[i].lo || SET_V(i) > SET_PARAM[i].hi)
             SET_V(i) = (int8_t)SET_PARAM[i].def;
@@ -449,7 +480,7 @@ void app_backup_restored(void)
 }
 
 /* --------------------------------------------------------------------- UI --- */
-enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, PG_ARP, PG_CHORDS, PG_EUCLID, PG_TURING, PG_HOLD, PG_LOOK, PG_SETUP, PG_TOUCH, NPAGES };
+enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, PG_ARP, PG_CHORDS, PG_EUCLID, PG_TURING, PG_HOLD, PG_LOOK, PG_SETUP, PG_TOUCH, PG_MIDI, NPAGES };
 #define NIL 0xFFu
 static const struct { const char *name; uint8_t btn, id[4]; const char *what; } PAGE[NPAGES] = {
     [PG_HOME] = {"AE FM1", B_HOME, {LP_CONDITION, LP_RAIL, LP_BIAS, LP_PROXIMITY}, "How worn, how starved, how bruised, how crowded."},
@@ -473,8 +504,9 @@ static const struct { const char *name; uint8_t btn, id[4]; const char *what; } 
     [PG_EUCLID] = {"EUCLID", B_ARP, {G(GE_STEPS), G(GE_HITS), G(GE_ROT), G(GE_RATE)}, "PLAY starts it. Hold a chord. ALGORITHM is the tempo."},
     [PG_TURING] = {"TURING", B_ARP, {G(GT_LEN), G(GT_CHANGE), G(GT_RANGE), G(GT_RATE)}, "PLAY starts it. A key moves it. ALGORITHM is the tempo."},
     [PG_LOOK] = {"SETTINGS", B_GLO, {S(S_THEME), S(S_LARGE), S(S_LOWMO), S(S_GLOW)}, "How the FM-1 looks. SEL + GLO comes straight here."},
-    [PG_SETUP] = {"SETTINGS", B_GLO, {S(S_TUNE), S(S_CH), S(S_SCREEN), S(S_HOLD)}, "Kept when you switch off. GLO again: your touch."},
-    [PG_TOUCH] = {"TOUCH", B_GLO, {S(S_TOUCH), NIL, NIL, NIL}, "Louder and brighter the harder you press. REC: teach it your touch. GLO: the board."},
+    [PG_SETUP] = {"SETTINGS", B_GLO, {S(S_TUNE), S(S_SCREEN), S(S_HOLD), NIL}, "Kept when you switch off. GLO again: your touch."},
+    [PG_TOUCH] = {"TOUCH", B_GLO, {S(S_TOUCH), NIL, NIL, NIL}, "Louder and brighter the harder you press. REC: teach it your touch. GLO: MIDI."},
+    [PG_MIDI] = {"MIDI", B_GLO, {S(S_CH), S(S_BEND), S(S_WHEEL), S(S_CLOCK)}, "Bend, mod wheel, pedal and clock, from a keyboard or a computer. GLO: the board."},
     [PG_HOLD] = {"HOLD", B_ARP, {NIL, NIL, NIL, NIL}, "PLAY holds your last chord, so both hands are free for the knobs."},
     [PG_LOAD] = {"LOAD", B_GLO, {NIL, NIL, NIL, NIL}, "Pick STRESS TEST, then PLAY: six notes held. REC restarts the peak. GLO: settings."},
 };
@@ -669,6 +701,10 @@ static void tap(void)                    /* SEL + PLAY, in time: the tempo, from
     const uint32_t now = plat_ms();
     uint32_t bpm = 0;
     char t[16];
+    if (gen_tempo(&gen, &eng) > 0.0f) {
+        app_say("YOUR COMPUTER", "KEEPS THE TIME");
+        return;
+    }
     if (n && now - at[(n - 1u) & 3u] > 1600u)
         n = 0;                           /* (a new count) */
     at[n++ & 3u] = now;
@@ -856,7 +892,7 @@ static void touch_teach(void)            /* REC on the TOUCH page; REC again lea
         param(S(S_TOUCH), 2);
     memset(&teach, 0, sizeof teach);
     teach.on = 1;
-    app_say("PLAY SOFTLY", "THE LOWER KEYS, OR THE TOP 7");
+    app_say("PLAY SOFTLY", "LOWER KEYS, OR THE TOP 7");
 }
 static void teach_done(void)
 {
@@ -918,6 +954,13 @@ static uint32_t key_vel(uint32_t k)      /* key k has just gone down */
         teach_note(k, raw);
     return v;
 }
+static void link_watch(void)             /* a new USB connection: whoever held the wheels is gone */
+{
+    static uint32_t was;
+    const uint32_t now = plat_midi_out_link();
+    if (now != was)
+        was = now, wheels_home = 1;
+}
 static uint32_t keys_now(void)           /* the keys, however they are read. TOUCH changes hands only with none down */
 {
     const int want = SET_V(S_TOUCH) != 0;
@@ -938,6 +981,7 @@ static void input(void)
     uint32_t k;
     int32_t d;
     int sh;
+    link_watch();
     if (btn != ui.btn || keys != ui.keys)
         sv.touched = now, sv.dark_at = 0;
     if ((btn & ~ui.btn) >> B_SEL & 1u) {         /* SEL: held, or tapped twice to stay, so one hand is enough */
@@ -1036,6 +1080,10 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "comparing")) *got = comparing;
     else if (!strcmp(what, "latched")) *got = ui.latch;
     else if (!strcmp(what, "unwritten")) *got = sv.want;
+    else if (!strcmp(what, "pedal")) *got = gen.pedal;
+    else if (!strcmp(what, "bend")) *got = (int)(eng.bend * 100.0f);
+    else if (!strcmp(what, "wheel")) *got = (int)(eng.wheel * 127.0f + 0.5f);
+    else if (!strcmp(what, "clock")) *got = (int)(gen_tempo(&gen, &eng) + 0.5f);
     else if (!strcmp(what, "velocity")) *got = ui.vel;
     else if (!strcmp(what, "soft")) *got = soft_of(0);
     else if (!strcmp(what, "hard")) *got = hard_of(0);

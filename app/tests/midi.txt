@@ -1,0 +1,91 @@
+# MIDI from outside: bend, the mod wheel, the pedal and a clock
+wait 2500
+midi E0 7F 7F
+wait 20
+expect bend 100
+midi E0 00 40
+midi B0 01 7F
+wait 20
+expect bend 0
+expect wheel 127
+midi B0 79 00
+wait 20
+expect wheel 0
+# the pedal holds what is let go
+midi B0 40 7F
+midi 90 3C 64
+midi 90 40 64
+midi 80 3C 00
+midi 80 40 00
+wait 300
+expect voices 2
+midi B0 40 00
+wait 8000
+expect voices 0
+# SEL + HOME puts everything back at rest
+midi E0 00 00
+midi B0 01 40
+midi B0 40 7F
+midi 90 3C 64
+midi 80 3C 00
+wait 50
+expect pedal 1
+press SEL
+wait 60
+tap HOME
+release SEL
+wait 60
+expect pedal 0
+expect bend 0
+expect wheel 0
+wait 8000
+expect voices 0
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+expect page 24
+expect setup.bend 2
+expect setup.clock 1
+shot midi_none.png
+midi E0 00 58
+midi B0 01 50
+midi B0 40 7F
+clock 96 21
+expect clock >117
+expect clock <122
+shot midi.png
+midi E0 00 40
+midi B0 01 00
+midi B0 40 00
+# PLAY goes with the clock; Stop and Start
+tap PLAY
+clock 48 21
+expect playing 1
+midi FC
+wait 60
+expect playing 0
+midi FA
+clock 24 21
+expect playing 1
+tap ARP
+clock 24 21
+shot arp_clock.png
+tap PLAY
+clock 4 21
+expect playing 0
+midi FA
+clock 4 21
+expect playing 0
+wait 1000
+expect clock 0
