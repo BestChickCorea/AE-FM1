@@ -360,7 +360,8 @@ All 50 checks pass on a computer, also under memory and undefined-behavior check
    - **Every macro says from what to what**, and its bar names both ends.
    - **Sounds:** 10 that each show one quirk, 9 after familiar kinds of synth, and a line about each on HOME. `tests/quirks.mjs` measures that each of the ten does what its line says.
    - **HUM reaches the sound itself now.** Before, it only moved pitch and level, 50 dB down, where nobody could hear it.
-9. Later: Controls tab, backup, guide, MIDI clock. An idea to try: let the real battery's level be the supply behind RAIL.
+9. What the other firmwares have, **made**, version 0.7-dev, not yet run on an FM-1: settings, eight themes with a contrast test (text 10:1, labels 7:1, a silent voice's mark 3:1), large print always on, low motion, SEL latch, EDITED and Compare, an edit that waits, saving in silence, backup and restore. Stuck notes fixed: the engine now keeps the keys down in one list, whatever way it plays.
+10. Next: velocity from the keys' touch; MIDI bend, wheel, pedal and clock. Then sound cues, ear comfort, naming sounds. Then the Controls tab, a guide, a one-command build and tests on GitHub. An idea to try: let the real battery's level be the supply behind RAIL.
 
 ## 11. Still open
 

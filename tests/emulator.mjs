@@ -37,6 +37,12 @@ for (const [name, vp, touch] of [['desktop', { width: 1280, height: 900 }, false
   await p.locator('#sound').selectOption({ label: 'THRIFT PAD' }); await p.waitForTimeout(500);
   await p.locator('#how').selectOption({ label: 'Chords' }); await p.waitForTimeout(300);
   await p.click('#run'); await p.waitForTimeout(2500);
+  await p.locator('#mac input').nth(0).fill('20'); await p.waitForTimeout(1200);
+  check(await p.textContent('#ab') === 'Compare edit', name + ': a change is marked');
+  await p.click('#ab'); await p.waitForTimeout(1300);
+  check(await p.locator('#mac input').nth(0).inputValue() === '92' && await p.textContent('#ab') === 'As saved', name + ': Compare plays it as saved');
+  await p.click('#ab'); await p.waitForTimeout(1300);
+  check(await p.locator('#mac input').nth(0).inputValue() === '20', name + ': and gives the edit back');
   await p.click('#pats summary');
   await p.locator('#pat select').nth(2).selectOption({ label: 'JAZZ' }); await p.waitForTimeout(600);
   check(await p.locator('#pat select').nth(2).evaluate(e => e.selectedOptions[0].textContent) === 'JAZZ', name + ': the progression changes as it plays');

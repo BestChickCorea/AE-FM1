@@ -3,13 +3,15 @@
  * EDIT oscillators, ENV filter then its envelope then the amp's, LFO, SEQ voices, FX effects, GLO the board and the
  * second page, HOME the four macros over a picture of the board. The four knobs are what the screen says.
  * SELECT the sound, PRESETS the board, ALGORITHM which voice a note takes. ARP the patterns, PLAY starts the one shown last
- * (SEL + PLAY, tapped: the tempo).
+ * (SEL + PLAY, tapped: the tempo). SEL + FX compares an edit with the sound as saved, SEL + SEQ poly, mono, unison,
+ * SEL + GLO the settings, SEL + HOME silence; SEL tapped twice stays on.
  * REC tunes the voices, SEL + REC fits new parts (REROLL). SAVE, SELECT a place, SAVE. GLO held: large print. */
 #include "fastmath.h"
 #include "lossy_dsp.h"
 #include "ae_gen.h"
 #include "sounds.inc"
 #include "ae_glyph.h"
+#include "look.inc"
 
 #define SR 44117.647f
 #define NUSER 12u
@@ -25,12 +27,21 @@ typedef struct {
     lossy_board_t board;
     uint8_t pad[3];
 } patch_t;
-typedef struct {
+typedef struct {                         /* up to 0.6 */
     uint32_t magic, seed;
     uint8_t slot;
     int8_t octave;
-    uint8_t was_how, nsounds;                /* nsounds: the built-in sounds there were, so slot stays yours (0: 12) */
+    uint8_t was_how, nsounds;
+} settings_v1_t;
+#define SET_MAGIC 0x3259534Cu            /* "LSY2" */
+typedef struct {
+    uint32_t magic, seed, old_seed;      /* old_seed: the parts before the last REROLL */
+    uint8_t version, nsounds, slot;      /* nsounds: the built-in sounds there were, so slot stays yours */
+    int8_t octave;
+    int8_t s[SET_NP];                    /* look.inc's */
+    uint8_t rsv[8];
 } settings_t;
+_Static_assert(sizeof(settings_t) == 32u && sizeof(patch_t) % 4u == 0u, "stored sizes: a change needs a new version");
 
 #define GEN_MAGIC 0x31474541u            /* "AEG1" */
 typedef struct { uint32_t magic; uint8_t n, p[GEN_NP], rsv[1]; } gen_kept_t;      /* what PLAY plays, kept by itself */
@@ -39,7 +50,6 @@ static PLAT_POOL lossy_fxmem_t fxmem;
 static PLAT_POOL lossy_t eng;
 static PLAT_POOL patch_t user[NUSER];
 static settings_t set;
-static uint32_t old_seed;
 static char name[16];
 static lossy_board_t board;              /* as it is now, ready-made or your own */
 static int two_cores;
@@ -60,6 +70,7 @@ static void note_in(int32_t note, int32_t vel)       /* the main loop's */
     nq_w = nq_w + 1u;
 }
 
+static volatile uint8_t midi_ch;         /* 0: every channel; the settings' */
 static float mix_b[LOSSY_STEP];
 static void cpu1_job(uint32_t arg) { (void)arg; PLAT_FAR(lossy_voices)(&eng, LOSSY_SPLIT, LOSSY_VOICES, mix_b); }
 
@@ -71,7 +82,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     uint32_t pkt, i, at;
     int port;
     while (plat_midi_in(&pkt, &port)) {
-        const uint32_t st = pkt >> 8 & 0xF0u, d1 = pkt >> 16 & 0x7Fu, d2 = pkt >> 24 & 0x7Fu;
+        const uint32_t ch = midi_ch, st = pkt >> 8 & 0xF0u, d1 = pkt >> 16 & 0x7Fu, d2 = pkt >> 24 & 0x7Fu;
+        if (ch && (pkt >> 8 & 15u) != ch - 1u)
+            continue;
         if (st == 0x90u && d2)
             gen_note(&gen, &eng, gen_p, (int32_t)d1, (int32_t)d2);
         else if (st == 0x80u || st == 0x90u)
@@ -131,17 +144,105 @@ static void set_board(const lossy_board_t *b)
     board = *b;
     lossy_set_board(&eng, b);
 }
-/* every control, the sound's and then the pattern's, by one number */
-#define NCTL (LP_N + GEN_NP)
-static uint32_t gen_dirty;               /* when a pattern's setting changed, to keep it once all is quiet */
-static const lossy_param_t *ctl(uint32_t id) { return id < LP_N ? &LOSSY_PARAM[id] : &GEN_PARAM[id - LP_N]; }
-static int32_t val(uint32_t id) { return id < LP_N ? eng.p[id] : gen_p[id - LP_N]; }
+/* how long since t. A stamp taken now (or | 1u, to keep it from 0) can be a little ahead of the frame's now: unsigned,
+ * now - t then comes out as weeks. Here it is 0 */
+static uint32_t ms_since(uint32_t now, uint32_t t)
+{
+    const int32_t d = (int32_t)(now - t);
+    return d > 0 ? (uint32_t)d : 0u;
+}
+
+/* ---- the saver ---- (Pleroma's and FM 101's) A flash write stops the whole chip for a moment: a click, and a flash of
+ * the lights. So nothing here writes when it is asked to. It is marked, and written when no key is held, nothing sounds
+ * and the panel has been still, with the lights put out first. What was saved already plays from memory. */
+#define SAVE_STILL 700u                  /* a sound of yours */
+#define KEEP_STILL 3000u                 /* where you are, and the settings: not at every click of a knob */
+#define SAVE_DARK 12u
+static struct { uint8_t want, held, tell; uint32_t dark_at, touched, retry, done; } sv;
+static void save_ask(uint32_t obj) { sv.want |= (uint8_t)(1u << obj); }
+static int store_obj(uint32_t obj)
+{
+    if (obj == OBJ_GEN) {
+        gen_kept_t k;
+        memset(&k, 0, sizeof k);
+        k.magic = GEN_MAGIC, k.n = GEN_NP;
+        memcpy(k.p, gen_p, sizeof k.p);
+        return plat_store_save(OBJ_GEN, &k, sizeof k);
+    }
+    return obj == OBJ_USER ? plat_store_save(obj, user, sizeof user) : plat_store_save(obj, &set, sizeof set);
+}
+static void save_tick(uint32_t now)
+{
+    uint32_t obj;
+    if (!sv.want || sv.held || plat_keys() || plat_buttons() || gen.want || !lossy_quiet(&eng)
+        || ms_since(now, sv.touched) < (sv.want >> OBJ_USER & 1u ? SAVE_STILL : KEEP_STILL) || (sv.retry && (int32_t)(now - sv.retry) < 0)) {
+        sv.dark_at = 0;
+        return;
+    }
+    if (!sv.dark_at) {
+        sv.dark_at = now | 1u;
+        plat_lights(0, 0, 0, 0, 0);
+        return;
+    }
+    if (ms_since(now, sv.dark_at) < SAVE_DARK)
+        return;
+    obj = sv.want >> OBJ_USER & 1u ? OBJ_USER : sv.want >> OBJ_SETTINGS & 1u ? OBJ_SETTINGS : OBJ_GEN;     /* one, then look again: a key may be down by now */
+    if (store_obj(obj)) {
+        sv.retry = (now + 5000u) | 1u;
+        app_say("NOT SAVED YET", "TRYING AGAIN SOON");
+        return;
+    }
+    sv.retry = 0;
+    sv.want &= (uint8_t)~(1u << obj);
+    sv.done++;
+    if (obj == OBJ_USER && sv.tell) {
+        sv.tell = 0;
+        app_say("SAVED", "SAFE TO SWITCH OFF");
+    }
+}
+
+/* the panel's speed. AUTO: M-VAVE's own 12 MHz on FM-1s with the newer flash, fast elsewhere (fm1-base's lcd_slow_newer).
+ * SAFE: 12 MHz on any. FAST: 60 (as Pleroma's: felucca-bsp's own call, because plat.h has none) */
+static void screen_speed(void)
+{
+#if defined(FM1B_LCD_SLOW_NEWER) && FM1B_LCD_SLOW_NEWER && !defined(PLAT_HOST)
+    static uint32_t at_boot = 0xFFFFFFFFu;
+    if (at_boot == 0xFFFFFFFFu)
+        at_boot = lcd_baud_run;
+    lcd_sync();
+    lcd_baud_run = set.s[S_SCREEN] == 1 ? LCD_BAUD_NEWER : set.s[S_SCREEN] == 2 ? LCD_BAUD : at_boot;
+    fm1_lcd_baud(lcd_baud_run);          /* (nothing is being sent) */
+#endif
+}
+
+static void setup_apply(void)
+{
+    midi_ch = (uint8_t)set.s[S_CH];
+    eng.tune = (float)set.s[S_TUNE] * 0.01f;
+    theme_set((uint32_t)set.s[S_THEME]);
+}
+
+/* every control by one number: the sound's, then the pattern's, then the FM-1's own */
+#define NCTL (LP_N + GEN_NP + SET_NP)
+#define S(k) (LP_N + GEN_NP + (k))
+static const lossy_param_t *ctl(uint32_t id) { return id < LP_N ? &LOSSY_PARAM[id] : id < S(0) ? &GEN_PARAM[id - LP_N] : &SET_PARAM[id - S(0)]; }
+static int32_t val(uint32_t id) { return id < LP_N ? eng.p[id] : id < S(0) ? gen_p[id - LP_N] : set.s[id - S(0)]; }
 static void param(uint32_t id, int32_t v)
 {
     if (id >= LP_N) {
         v = clamp(v, ctl(id)->lo, ctl(id)->hi);
-        if (v != gen_p[id - LP_N])
-            gen_p[id - LP_N] = (uint8_t)v, gen_dirty = plat_ms() | 1u;
+        if (v == val(id))
+            return;
+        if (id < S(0)) {
+            gen_p[id - LP_N] = (uint8_t)v;
+            save_ask(OBJ_GEN);
+        } else {
+            set.s[id - S(0)] = (int8_t)v;
+            save_ask(OBJ_SETTINGS);
+            setup_apply();
+            if (id == S(S_SCREEN))
+                screen_speed();
+        }
         return;
     }
     lossy_set_param(&eng, id, v);
@@ -166,10 +267,48 @@ static void old_waves(void)              /* sounds kept by the first build: saw,
             user[u].waves = 1;
         }
 }
+/* the sound as it was loaded or saved, to tell an edit by and to compare with; your edit, while you compare; and the edit
+ * you left last, which waits at its sound until you are back */
+typedef struct { int16_t p[LP_N]; lossy_board_t board; } snap_t;
+static snap_t kept_, mine, waits;
+static uint8_t loaded, comparing, waiting;       /* loaded: whose sound plays (an EMPTY place plays the one before it) */
+static uint8_t waits_at;
+static void snap(snap_t *t)
+{
+    uint32_t i;
+    for (i = 0; i < LP_N; i++)
+        t->p[i] = eng.p[i];
+    t->board = board;
+}
+static void unsnap(const snap_t *t)
+{
+    uint32_t i;
+    for (i = 0; i < LP_N; i++)
+        param(i, t->p[i]);
+    if (t->p[LP_BOARD] == LBD_CUSTOM)
+        set_board(&t->board);
+}
+static int edited(void)
+{
+    uint32_t i;
+    if (comparing)
+        return 1;
+    for (i = 0; i < LP_N; i++)
+        if (eng.p[i] != kept_.p[i])
+            return 1;
+    if (eng.p[LP_BOARD] == LBD_CUSTOM)
+        for (i = 0; i < sizeof board; i++)
+            if (((const uint8_t *)&board)[i] != ((const uint8_t *)&kept_.board)[i])
+                return 1;
+    return 0;
+}
+static void compare_off(void) { if (comparing) comparing = 0, unsnap(&mine); }
 static void load(uint32_t s)
 {
     uint32_t i;
-    set.slot = (uint8_t)s;
+    comparing = 0;
+    if (set.slot != s)
+        set.slot = (uint8_t)s, save_ask(OBJ_SETTINGS);
     if (s >= NSOUNDS && !user_ok(s - NSOUNDS)) {
         copy_name(name, "EMPTY");
         return;                          /* (what plays stays: a place to save it) */
@@ -188,11 +327,14 @@ static void load(uint32_t s)
             set_board(&u->board);
     }
     copy_name(name, slot_name(s));
+    loaded = (uint8_t)s;
+    snap(&kept_);
 }
-static int save_to(uint32_t u, const char *nm)
+static void save_to(uint32_t u, const char *nm)
 {
     patch_t *t = &user[u];
     uint32_t i;
+    compare_off();
     copy_name(t->name, nm);
     t->magic = MAGIC, t->n = LP_N, t->waves = 1;
     for (i = 0; i < 64u; i++)
@@ -200,44 +342,90 @@ static int save_to(uint32_t u, const char *nm)
     t->board = board;
     set.slot = (uint8_t)(NSOUNDS + u);
     copy_name(name, nm);
-    return plat_store_save(OBJ_USER, user, sizeof user) == 0 && plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0;
+    if (waiting && (waits_at == loaded || waits_at == set.slot))
+        waiting = 0;
+    loaded = set.slot;
+    snap(&kept_);
+    save_ask(OBJ_USER), save_ask(OBJ_SETTINGS);      /* (it plays from memory; the flash waits for silence) */
+    sv.tell = 1;
 }
 
-void app_init(void)
+static void storage_load(void)
 {
-    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || set.magic != MAGIC || set.slot >= NSLOTS
-        || set.octave < -2 || set.octave > 2) {
+    union { settings_t v2; settings_v1_t v1; } k;
+    const int n = plat_store_load(OBJ_SETTINGS, &k, sizeof k);
+    uint32_t i;
+    memset(&set, 0, sizeof set);
+    if (n == (int)sizeof k.v2 && k.v2.magic == SET_MAGIC && k.v2.version == 1u) {
+        set = k.v2;
+    } else {
         const int id = plat_dev_id();
-        memset(&set, 0, sizeof set);
-        set.magic = MAGIC;
-        set.seed = id < 0 ? 0xF311u : 65536u + (uint32_t)id;    /* this FM-1's own parts */
+        set.seed = set.old_seed = id < 0 ? 0xF311u : 65536u + (uint32_t)id;     /* this FM-1's own parts */
         set.slot = 1;
         set.nsounds = (uint8_t)NSOUNDS;
+        for (i = 0; i < SET_NP; i++)
+            set.s[i] = (int8_t)SET_PARAM[i].def;
+        if (n == (int)sizeof k.v1 && k.v1.magic == MAGIC)           /* up to 0.6 */
+            set.seed = set.old_seed = k.v1.seed, set.slot = k.v1.slot, set.octave = k.v1.octave, set.nsounds = k.v1.nsounds ? k.v1.nsounds : 12u;
     }
-    if (!set.nsounds)
-        set.nsounds = 12;
+    set.magic = SET_MAGIC, set.version = 1;
+    for (i = 0; i < SET_NP; i++)
+        if (set.s[i] < SET_PARAM[i].lo || set.s[i] > SET_PARAM[i].hi)
+            set.s[i] = (int8_t)SET_PARAM[i].def;
+    if (set.octave < -2 || set.octave > 2)
+        set.octave = 0;
     if (set.nsounds != NSOUNDS) {        /* more built-in sounds than when this was kept */
         if (set.slot >= set.nsounds)
             set.slot = (uint8_t)(set.slot + NSOUNDS - set.nsounds);
         set.nsounds = (uint8_t)NSOUNDS;
     }
+    if (set.slot >= NSLOTS)
+        set.slot = 1;
     if (plat_store_load(OBJ_USER, user, sizeof user) != (int)sizeof user)
         memset(user, 0, sizeof user);
     old_waves();
-    old_seed = set.seed;
-    lossy_init(&eng, &fxmem, SR, set.seed);
-    load(set.slot);
-    gen_init(&gen, gen_p);
     {
-        gen_kept_t k;
-        if (plat_store_load(OBJ_GEN, &k, sizeof k) == (int)sizeof k && k.magic == GEN_MAGIC && k.n == GEN_NP && gen_valid(k.p))
-            memcpy(gen_p, k.p, sizeof gen_p);
+        gen_kept_t g;
+        if (plat_store_load(OBJ_GEN, &g, sizeof g) == (int)sizeof g && g.magic == GEN_MAGIC && g.n == GEN_NP && gen_valid(g.p))
+            memcpy(gen_p, g.p, sizeof gen_p);
     }
+}
+void app_init(void)
+{
+    gen_init(&gen, gen_p);
+    storage_load();
+    lossy_init(&eng, &fxmem, SR, set.seed);
+    setup_apply();
+    load(set.slot);
+    sv.want = 0;
     two_cores = plat_cpu2_set(1) == 0;
 }
 
+/* ---- backup and restore ---- (fm1.toml backup: the installer page) */
+int app_backup_playing(void) { return gen.want || !lossy_quiet(&eng); }
+void app_backup_flush(void)              /* a backup reads the flash: what waits is written first (it asks only when quiet) */
+{
+    static const uint8_t O[3] = {OBJ_USER, OBJ_SETTINGS, OBJ_GEN};
+    uint32_t i;
+    for (i = 0; i < 3u; i++)
+        if (sv.want >> O[i] & 1u || plat_store_size(O[i]) < 0)      /* (never saved: written, so the backup is whole) */
+            (void)store_obj(O[i]);
+    sv.want = 0;
+}
+void app_backup_hold(int on) { sv.held = (uint8_t)(on != 0); }
+void app_backup_restored(void)
+{
+    storage_load();
+    lossy_reseed(&eng, set.seed);
+    setup_apply();
+    waiting = 0;
+    load(set.slot);
+    sv.want = 0;
+    app_say("RESTORED", "YOUR SOUNDS");
+}
+
 /* --------------------------------------------------------------------- UI --- */
-enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, PG_ARP, PG_CHORDS, PG_EUCLID, PG_TURING, PG_HOLD, NPAGES };
+enum { PG_HOME, PG_OSC1, PG_OSC2, PG_OSC3, PG_FILTER, PG_FILTER2, PG_FENV, PG_AENV, PG_LFO, PG_VOICE, PG_VOICE2, PG_FX1, PG_FX2, PG_BOARD, PG_SUPPLY, PG_LOAD, PG_ARP, PG_CHORDS, PG_EUCLID, PG_TURING, PG_HOLD, PG_LOOK, PG_SETUP, NPAGES };
 #define NIL 0xFFu
 static const struct { const char *name; uint8_t btn, id[4]; const char *what; } PAGE[NPAGES] = {
     [PG_HOME] = {"AE FM1", B_HOME, {LP_CONDITION, LP_RAIL, LP_BIAS, LP_PROXIMITY}, "How worn, how starved, how bruised, how crowded."},
@@ -260,8 +448,10 @@ static const struct { const char *name; uint8_t btn, id[4]; const char *what; } 
     [PG_CHORDS] = {"CHORDS", B_ARP, {G(GC_PROG), G(GC_VOICE), G(GC_RHY), G(GC_KEY)}, "PLAY starts it. A key sets the key. ALGORITHM is the tempo."},
     [PG_EUCLID] = {"EUCLID", B_ARP, {G(GE_STEPS), G(GE_HITS), G(GE_ROT), G(GE_RATE)}, "PLAY starts it. Hold a chord. ALGORITHM is the tempo."},
     [PG_TURING] = {"TURING", B_ARP, {G(GT_LEN), G(GT_CHANGE), G(GT_RANGE), G(GT_RATE)}, "PLAY starts it. A key moves it. ALGORITHM is the tempo."},
+    [PG_LOOK] = {"SETTINGS", B_GLO, {S(S_THEME), S(S_LARGE), S(S_LOWMO), S(S_GLOW)}, "How the FM-1 looks. SEL + GLO comes straight here."},
+    [PG_SETUP] = {"SETTINGS", B_GLO, {S(S_TUNE), S(S_CH), S(S_SCREEN), S(S_HOLD)}, "Kept when you switch off. GLO again: the board."},
     [PG_HOLD] = {"HOLD", B_ARP, {NIL, NIL, NIL, NIL}, "PLAY holds your last chord, so both hands are free for the knobs."},
-    [PG_LOAD] = {"LOAD", B_GLO, {NIL, NIL, NIL, NIL}, "Pick STRESS TEST, then PLAY: here it holds six notes. REC restarts the peak."},
+    [PG_LOAD] = {"LOAD", B_GLO, {NIL, NIL, NIL, NIL}, "Pick STRESS TEST, then PLAY: six notes held. REC restarts the peak. GLO: settings."},
 };
 /* a button's pages: which this is, of how many */
 static uint32_t page_of(uint32_t pg, uint32_t *of)
@@ -277,12 +467,14 @@ static int slow_filter(void)             /* a quick amp attack, hidden by the fi
     return eng.p[LP_AMP_A] < 16 && eng.p[LP_FLT_A] > 24 && eng.p[LP_ENV_AMT] > 6 && eng.p[LP_CUTOFF] < 100;
 }
 #define BIG_MS 1500u
-#define HOLD_MS 350u
+static uint32_t hold_ms(void) { return set.s[S_HOLD] == 0 ? 350u : set.s[S_HOLD] == 1 ? 600u : 1000u; }
 static struct {
     uint8_t page, redraw, saving, to, touched, glo_used, zoom;
     uint32_t peak, late0;                /* the LOAD page's */
     uint32_t big_until, glo_at, keys, btn, msg_until, drawn;
     char msg[2][28], tag[4];
+    uint8_t sh, latch, sel_used;         /* SEL: held or latched; latched by a double tap; pressed with something since */
+    uint32_t sel_at;
     uint32_t lit, on;                    /* the lights as they are, for the computer */
     uint32_t vbtn, vbtn_until;           /* buttons and clicks from the computer (remote.inc) */
     int8_t venc[8];
@@ -369,15 +561,27 @@ static void say_page(void)
         }
     ann_say(t, 0, ANN_NOW);
 }
+static int large(void) { return (set.s[S_LARGE] != 0) != (ui.zoom != 0); }      /* large print: the setting, or while GLO is held; both: the pictures */
 static void go(uint32_t pg)
 {
     if (pg >= PG_ARP && pg <= PG_HOLD)   /* the page shown is what PLAY plays */
         param(G(GEN_MODE), (int32_t)(pg - PG_ARP));
-    ui.page = (uint8_t)pg; ui.touched = NIL; ui.big_until = 0; ui.redraw = 1; say_page();
+    ui.page = (uint8_t)pg; ui.touched = NIL; ui.big_until = 0; ui.redraw = 1;
+    if (large()) {                       /* (its name is not on the page then) */
+        uint32_t of;
+        char t[8] = "";
+        const uint32_t at = page_of(pg, &of);
+        if (of > 1u)
+            num((int32_t)at, t), cat(t, "/"), num((int32_t)of, t + length(t));
+        app_say(PAGE[pg].name, t);
+    }
+    say_page();
 }
 static void turn(uint32_t id, int32_t d)
 {
     const lossy_param_t *q = ctl(id);
+    if (id < LP_N && comparing)
+        compare_off(), app_say("B: YOUR EDIT", "TURNED ON");
     char t[60] = "", v[24];
     static uint32_t last;
     const uint32_t now = plat_ms();
@@ -402,19 +606,29 @@ static void turn(uint32_t id, int32_t d)
     cat(t, q->label), cat(t, " "), cat(t, v);
     ann_later(t, 0, 120u, now);
 }
-static void pick_slot(int32_t d)
+static void slot_go(uint32_t s)          /* as SELECT does: an edit you leave waits at its sound */
 {
-    const uint32_t s = (uint32_t)clamp(set.slot + d, 0, (int32_t)NSLOTS - 1);
-    char t[4];
+    char t[24];
+    compare_off();
+    if (s == set.slot)
+        return;
+    if (edited())
+        snap(&waits), waits_at = loaded, waiting = 1;
     load(s);
     slot_tag(s, t);
-    app_say(t, name);
+    if (waiting && waits_at == s && loaded == s) {
+        unsnap(&waits);
+        app_say(t, "YOUR EDIT IS BACK");
+    } else
+        app_say(t, name);
 }
+static void pick_slot(int32_t d) { slot_go((uint32_t)clamp(set.slot + d, 0, (int32_t)NSLOTS - 1)); }
 static void reroll(uint32_t seed)
 {
-    old_seed = set.seed;
+    set.old_seed = set.seed;
     set.seed = seed;
     lossy_reseed(&eng, seed);
+    save_ask(OBJ_SETTINGS);
 }
 
 static void toggle_play(void)
@@ -442,6 +656,8 @@ static int32_t clicks(uint32_t e)        /* the hand's, and the computer's */
 {
     const int32_t d = plat_enc((int)e) + ui.venc[e & 7u];
     ui.venc[e & 7u] = 0;
+    if (d)
+        sv.touched = plat_ms(), sv.dark_at = 0;
     return d;
 }
 static void press(uint32_t b, int sh)
@@ -452,6 +668,7 @@ static void press(uint32_t b, int sh)
     case B_SEL: return;
     case B_OCTDN: case B_OCTUP:
         set.octave = (int8_t)clamp(set.octave + (b == B_OCTUP ? 1 : -1), -2, 2);
+        save_ask(OBJ_SETTINGS);
         num(set.octave, t);
         app_say("OCTAVE", t);
         return;
@@ -479,7 +696,7 @@ static void press(uint32_t b, int sh)
         return;
     case B_SAVE:
         if (sh) {                        /* the parts before the last REROLL */
-            reroll(old_seed);
+            reroll(set.old_seed);
             app_say("PARTS", "AS BEFORE");
         } else if (!ui.saving) {
             ui.saving = 1;
@@ -493,10 +710,47 @@ static void press(uint32_t b, int sh)
             ann_say("SAVE. SELECT A PLACE, THEN SAVE AGAIN", 0, ANN_NOW);
         } else {
             ui.saving = 0;
-            app_say(save_to(ui.to, is_empty() ? "MY SOUND" : name) ? "SAVED" : "NOT SAVED", name);
+            save_to(ui.to, is_empty() ? "MY SOUND" : name);
+            app_say("KEPT", "SAVED ONCE IT IS SILENT");
         }
         return;
+    case B_FX:
+        if (!sh)
+            goto page;
+        if (comparing) {
+            compare_off();
+            app_say("B: YOUR EDIT", "SEL + FX SWITCHES");
+        } else if (edited()) {
+            snap(&mine);
+            unsnap(&kept_);
+            comparing = 1;
+            app_say("A: AS SAVED", "SEL + FX SWITCHES");
+        } else
+            app_say("NOTHING TO COMPARE", "NO EDIT YET");
+        return;
+    case B_SEQ:
+        if (!sh)
+            goto page;
+        compare_off();
+        param(LP_PLAY, eng.p[LP_PLAY] < 2 ? eng.p[LP_PLAY] + 1 : 0);
+        value_text(LP_PLAY, eng.p[LP_PLAY], t2);
+        app_say("PLAY", t2);
+        return;
+    case B_HOME:
+        if (!sh)
+            goto page;
+        ui.latch = 0;
+        app_panic();
+        app_say("SILENCE", "EVERY NOTE LET GO");
+        return;
+    case B_GLO:
+        if (sh) {
+            go(PG_LOOK);
+            return;
+        }
+        /* fall through */
     default:
+    page:
         if (ui.saving) {
             ui.saving = 0;
             app_say("NOT SAVED", "");
@@ -519,18 +773,33 @@ static void press(uint32_t b, int sh)
 static void input(void)
 {
     const uint32_t now = plat_ms(), keys = plat_keys(), btn = plat_buttons() | (now < ui.vbtn_until ? ui.vbtn : 0u);
-    const int sh = btn >> B_SEL & 1u;
     uint32_t k;
     int32_t d;
+    int sh;
+    if (btn != ui.btn || keys != ui.keys)
+        sv.touched = now, sv.dark_at = 0;
+    if ((btn & ~ui.btn) >> B_SEL & 1u) {         /* SEL: held, or tapped twice to stay, so one hand is enough */
+        if (ui.latch)
+            ui.latch = 0, ui.sel_at = 0;
+        else if (ui.sel_at && !ui.sel_used && ms_since(now, ui.sel_at) < hold_ms() + 100u)
+            ui.latch = 1, app_say("SEL STAYS ON", "TAP IT TO LET GO");
+        else
+            ui.sel_at = now | 1u, ui.sel_used = 0;
+        ui.redraw = 1;
+    }
+    sh = (btn >> B_SEL & 1u) || ui.latch;
+    if (sh != ui.sh)
+        ui.sh = (uint8_t)sh, ui.redraw = 1;
+    const uint32_t chan = midi_ch ? midi_ch - 1u : 0u;
     for (k = 0; k < NKEYS; k++) {
         const uint32_t bit = 1u << k;
         if ((keys & bit) && !(ui.keys & bit)) {
             ui.held[k] = (int8_t)clamp(53 + (int32_t)k + 12 * set.octave, 0, 127);
             note_in(ui.held[k], 100);
-            plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)ui.held[k] << 16 | 100u << 24, TO_USB);
+            plat_midi_send(0x09u | (0x90u | chan) << 8 | (uint32_t)ui.held[k] << 16 | 100u << 24, TO_USB);
         } else if (!(keys & bit) && (ui.keys & bit)) {
             note_in(ui.held[k], 0);
-            plat_midi_send(0x08u | 0x80u << 8 | (uint32_t)ui.held[k] << 16, TO_USB);
+            plat_midi_send(0x08u | (0x80u | chan) << 8 | (uint32_t)ui.held[k] << 16, TO_USB);
         }
     }
     ui.keys = keys;
@@ -538,16 +807,18 @@ static void input(void)
         const uint32_t bit = 1u << k;
         if (k == B_GLO)
             continue;
-        if ((btn & bit) && !(ui.btn & bit))
+        if ((btn & bit) && !(ui.btn & bit)) {
+            ui.sel_used |= k != B_SEL;
             press(k, sh);
+        }
     }
     if ((btn & ~ui.btn) >> B_GLO & 1u)   /* GLO: a tap its page, held large print */
         ui.glo_at = now, ui.glo_used = 0;
-    if ((btn >> B_GLO & 1u) && !ui.zoom && now - ui.glo_at >= HOLD_MS)
+    if ((btn >> B_GLO & 1u) && !ui.zoom && !sh && ms_since(now, ui.glo_at) >= hold_ms())
         ui.zoom = 1, ui.redraw = 1;
     if ((ui.btn & ~btn) >> B_GLO & 1u) {
         if (!ui.zoom && !ui.glo_used)
-            press(B_GLO, sh);
+            ui.sel_used = 1, press(B_GLO, sh);
         ui.zoom = 0, ui.redraw = 1;
     }
     ui.btn = btn;
@@ -566,16 +837,19 @@ static void input(void)
         turn(ui.page >= PG_ARP && ui.page <= PG_HOLD ? G(GEN_TEMPO) : LP_VOICE_ORDER, d);
     {
         uint32_t lit = 1u << PAGE[ui.page].btn, on = 0, i;
-        lit |= ui.saving ? 1u << B_SAVE : 0u;
+        lit |= ui.saving || edited() || sv.want >> OBJ_USER & 1u ? 1u << B_SAVE : 0u;       /* something to save, or waiting to be written */
+        lit |= ui.latch ? 1u << B_SEL : 0u;
         lit |= set.octave ? 1u << (set.octave > 0 ? B_OCTUP : B_OCTDN) : 0u;     /* the keys are not at middle C: which way */
         for (i = 0; i < LOSSY_VOICES; i++)       /* the keys of what sounds */
             if (eng.v[i].gate && eng.v[i].note >= 0) {
                 const int32_t q = eng.v[i].note - 53 - 12 * set.octave;
                 on |= q >= 0 && q < NKEYS ? 1u << q : 0u;
             }
-        plat_glow(1);
         ui.lit = lit | (gen.want ? 1u << B_PLAY : 0u), ui.on = on | keys;
-        plat_leds(ui.lit | btn, ui.on);
+        if (!sv.dark_at) {
+            const uint32_t b = ui.lit | btn, play = 1u << B_PLAY;
+            plat_lights((b & ~play) | (b & play ? LED_PLAY_GREEN : 0u), ui.on, (1u << NB) - 1u, 0, set.s[S_GLOW]);
+        }
     }
 }
 void app_input_only(void) { input(); }
@@ -593,6 +867,12 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "playing")) *got = gen.want != 0;
     else if (!strcmp(what, "notes")) *got = (int)gen.notes;
     else if (!strcmp(what, "wordy")) *got = too_wordy();
+    else if (!strcmp(what, "faint")) *got = theme_fails(), theme_set((uint32_t)set.s[S_THEME]);
+    else if (!strcmp(what, "edited")) *got = edited();
+    else if (!strcmp(what, "comparing")) *got = comparing;
+    else if (!strcmp(what, "latched")) *got = ui.latch;
+    else if (!strcmp(what, "unwritten")) *got = sv.want;
+    else if (!strcmp(what, "writes")) *got = (int)sv.done;
     else if (!strcmp(what, "octave")) *got = set.octave;
     else if (!strcmp(what, "seed")) *got = (int)(set.seed & 0xFFFFFFu);
     else if (!strcmp(what, "zoom")) *got = ui.zoom;

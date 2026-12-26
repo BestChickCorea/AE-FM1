@@ -44,7 +44,7 @@ async function fm1() {
     let link = null;
     try { link = make(); const a = await new AE(link).open(); a.names_ = await a.names(); ae = a; return; } catch (e) { if (!/did not answer/.test(e.message) || !why) why = e.message; link?.close(); }
   }
-  throw new Error(links.length ? `An FM-1 is there, but Æ FM1 didn't answer (${why}). It needs Æ FM1 0.6 or later. On Windows only one program at a time can use its MIDI port, so close the installer page.`
+  throw new Error(links.length ? `An FM-1 is there, but Æ FM1 didn't answer (${why}). It needs Æ FM1 0.7 or later. On Windows only one program at a time can use its MIDI port, so close the installer page.`
     : 'No FM-1 running Æ FM1 found on USB. Is it plugged in and switched on?');
 }
 
@@ -72,10 +72,10 @@ const loadText = l => `Load ${l.now}% now, ${l.peak}% at its peak. ${l.cores ===
 async function status() {
   const st = await ae.state(), w = await ae.where(), l = await ae.load();
   return [`Æ FM1 ${ae.version}${sim() ? ' (the firmware in the emulator, not an FM-1)' : ''}.`,
-    `Sound: ${ae.names_[st.slot]}.${st.slot < ae.factory ? ` ${await ae.about(st.slot)}` : ''}`,
-    `Page: ${w.name}${w.of > 1 ? ` ${w.at}/${w.of}` : ''}${w.saving ? ', with a save waiting' : ''}${w.large ? ', in large print' : ''}. Octave ${w.octave > 0 ? '+' : ''}${w.octave}. Buttons lit: ${w.lights.join(', ')}.`,
+    `Sound: ${ae.names_[st.slot]}.${st.slot < ae.factory ? ` ${await ae.about(st.slot)}` : ''}${w.comparing ? ' Playing it as saved, to compare: SEL + FX goes back to the edit.' : w.edited ? ' EDITED, not saved.' : ''}${w.waits ? ' An edit waits at another sound.' : ''}`,
+    `Page: ${w.name}${w.of > 1 ? ` ${w.at}/${w.of}` : ''}${w.saving ? ', with a save waiting' : ''}${w.large ? ', in large print' : ''}${w.latched ? ', with SEL on' : ''}. Octave ${w.octave > 0 ? '+' : ''}${w.octave}. Buttons lit: ${w.lights.join(', ')}.`,
     `PLAY is ${st.playing ? 'playing' : 'stopped'}: ${reads(ae.control('pattern.play'))} at ${ae.get('pattern.tempo')} BPM.`,
-    l.battery === null ? '' : l.usb ? 'On USB power.' : `Battery ${l.battery}%.`, loadText(l)].filter(Boolean).join('\n');
+    l.battery === null ? '' : l.usb ? 'On USB power.' : `Battery ${l.battery}%.`, w.unwritten ? 'Something is waiting for silence before it is written: don\'t switch off yet.' : '', loadText(l)].filter(Boolean).join('\n');
 }
 
 /* ---- hands ---- */
@@ -105,10 +105,13 @@ async function page(btn, at) {                                             /* th
 const verdict = bad => (bad.length ? `${bad.length} problem${bad.length > 1 ? 's' : ''}:\n${bad.map(b => `- ${b}`).join('\n')}` : 'No problems.');
 /* everything a check can move, as it is now, and how to put it back, unsaved changes and all */
 async function keep() {
+  if ((await ae.where()).comparing) await ae.compare();
+  if ((await ae.where()).latched) await press('SEL');
   await ae.read();
   const st = await ae.state(), w = await ae.where(), vals = [...ae.values], board = await ae.board();
   if (w.saving) await press('HOME');
   if (st.playing) await press('PLAY');
+  if (ae.get('setup.large_print')) await ae.set([['setup.large_print', 0]]);
   return async () => {
     if ((await ae.state()).playing) await press('PLAY');
     await ae.silence(); await ae.sound(st.slot);
@@ -123,8 +126,9 @@ async function keep() {
 }
 const kept = f => async (args, say) => { const back = await keep(); let r, after; try { r = await f(args, say); } finally { after = await back(); } return { bad: r.bad, text: `${r.text} ${after}` }; };
 
+const LEAVE = 'setup.screen';
 const WALK = { HOME: ['AE FM1'], EDIT: ['OSCILLATORS', 'OSCILLATORS', 'OSCILLATORS'], ENV: ['FILTER', 'FILTER', 'FILTER ENVELOPE', 'AMP ENVELOPE'], LFO: ['LFO'],
-  SEQ: ['VOICES', 'VOICES'], FX: ['CHORUS AND DELAY', 'REVERB'], GLO: ['THE BOARD', 'SUPPLY AND DRIFT', 'LOAD'], ARP: ['ARPEGGIO', 'CHORDS', 'EUCLID', 'TURING', 'HOLD'] };
+  SEQ: ['VOICES', 'VOICES'], FX: ['CHORUS AND DELAY', 'REVERB'], GLO: ['THE BOARD', 'SUPPLY AND DRIFT', 'LOAD', 'SETTINGS', 'SETTINGS'], ARP: ['ARPEGGIO', 'CHORDS', 'EUCLID', 'TURING', 'HOLD'] };
 const FIRST = { ARP: 'pattern.play' };                                     /* (opens where it was left) */
 const checkPages = kept(async (_, say) => {
   const bad = [];
@@ -134,7 +138,7 @@ const checkPages = kept(async (_, say) => {
     if (FIRST[b]) await ae.set([[FIRST[b], 0]]);
     for (let i = 0; i <= names.length; i++) {                              /* (one more: round to the first) */
       const at = i % names.length;
-      say?.(n, 30, `${b} ${at + 1}`);
+      say?.(n, 32, `${b} ${at + 1}`);
       await press(b);
       const w = await ae.where(), t = await ae.screen(), name = `${b}, page ${at + 1}`;
       n++;
@@ -180,6 +184,7 @@ const checkKnobs = kept(async (_, say) => {
     if (b === 'HOME') { await press('EDIT'); await press('HOME'); } else await page(b, i);
     const w = await ae.where();
     for (let k = 0; k < 4; k++) {
+      if (w.knobs[k]?.key === LEAVE) continue;
       if (w.knobs[k]) { await turnOne(`K${k + 1}`, w.knobs[k], `${w.name} ${w.at}/${w.of}`); continue; }
       const was = [...await ae.read()];
       await ae.turn(`K${k + 1}`, 1); await wait(80);
@@ -198,6 +203,7 @@ const checkKnobs = kept(async (_, say) => {
 const checkControls = kept(async (_, say) => {
   const bad = [];
   for (const [n, c] of ae.controls.entries()) {
+    if (c.key === LEAVE) continue;
     say?.(n, ae.controls.length, c.label);
     const was = ae.get(c), mid = Math.round((c.lo + c.hi) / 2);
     for (const [ask, want, what] of [[c.lo, c.lo, 'its lowest'], [c.hi, c.hi, 'its highest'], [mid, mid, 'its middle'], [c.lo - 1, c.lo, 'one below its lowest'], [c.hi + 1, c.hi, 'one above its highest']]) {
@@ -209,7 +215,7 @@ const checkControls = kept(async (_, say) => {
     if (c.choices && c.choices.length !== c.hi - c.lo + 1) bad.push(`${c.key}: ${c.choices.length} names for ${c.hi - c.lo + 1} values`);
     await ae.set([[c, was]]);
   }
-  return { bad, text: `${ae.controls.length} controls each set to its lowest, highest and middle value and one past each end, and how the screen writes it read each time.` };
+  return { bad, text: `${ae.controls.length - 1} controls each set to its lowest, highest and middle value and one past each end, and how the screen writes it read each time. SCREEN, the panel's speed, is left alone: the wrong one can garble it.` };
 });
 
 const checkSounds = kept(async ({ seconds = 1 }, say) => {
@@ -260,6 +266,13 @@ const checkNotes = kept(async () => {
     for (const n of [55, 52, 48]) await ae.note(n, 0);
     if (!await quiet()) bad.push(`${m}: a voice was left sounding`);
   }
+  /* the way it plays changed with a key down, each way, then one more note */
+  for (const m of [0, 1, 2]) for (const n of [0, 1, 2]) if (m !== n) {
+    await ae.set([['voice.play', m]]); await ae.note(48, 100); await ae.note(52, 100); await wait(40);
+    await ae.set([['voice.play', n]]); await ae.note(48, 0); await ae.note(52, 0); await wait(40);
+    await ae.set([['voice.play', m]]); await ae.note(55, 100); await ae.note(55, 0);
+    if (!await quiet()) { bad.push(`${ae.control('voice.play').choices[m]} to ${ae.control('voice.play').choices[n]} and back with keys down: a voice was left sounding`); await ae.silence(); }
+  }
   /* PLAY, each pattern, starts and stops */
   await press('HOME'); await ae.set([['voice.play', 0], ['amp_env.sustain', 100]]);
   for (const [i, h] of ae.control('pattern.play').choices.entries()) {
@@ -270,7 +283,7 @@ const checkNotes = kept(async () => {
     if ((await ae.state()).playing) bad.push(`PLAY, ${h}: it did not stop`);
     if (!await quiet()) bad.push(`PLAY, ${h}: a voice was left sounding`);
   }
-  return { bad, text: 'Ten notes held at once, 60 quick ones, three keys in each voice mode, and PLAY started and stopped on each pattern: the voices counted, and none left sounding.' };
+  return { bad, text: 'Ten notes held at once, 60 quick ones, three keys in each voice mode, the mode changed under held keys, and PLAY started and stopped on each pattern: the voices counted, and none left sounding.' };
 });
 
 const checkLights = kept(async () => {
@@ -291,6 +304,33 @@ const checkLights = kept(async () => {
   if (!(await ae.where()).keys.includes(7)) bad.push('middle C sounds, but its key isn\'t lit');
   await ae.note(60, 0);
   return { bad, text: 'The octave taken from -2 to +2: OCT- lit below middle C, OCT+ above, neither at it. And middle C\'s key lights when it sounds.' };
+});
+
+/* an edit is marked, compared, waits when left, and is there on coming back; and SEL tapped twice stays */
+const checkEdits = kept(async () => {
+  const bad = [], c = 'macro.condition';
+  await ae.sound(1); await wait(60); await ae.read();
+  const was = ae.get(c), to = was > 60 ? was - 40 : was + 40;
+  if ((await ae.where()).edited) bad.push('a sound just loaded is marked EDITED');
+  await ae.set([[c, to]]); await wait(80);
+  if (!(await ae.where()).edited || !(await ae.where()).lights.includes('SAVE')) bad.push('a changed sound isn\'t marked EDITED, or SAVE isn\'t lit');
+  await press('FX', { held: 'SEL' }); await ae.read();
+  if (!(await ae.where()).comparing || ae.get(c) !== was) bad.push('SEL + FX did not play the sound as saved');
+  await press('FX', { held: 'SEL' }); await ae.read();
+  if ((await ae.where()).comparing || ae.get(c) !== to) bad.push('SEL + FX again did not bring the edit back');
+  await ae.turn('SELECT', 1); await wait(80);
+  if ((await ae.where()).edited || !(await ae.where()).waits) bad.push('the next sound came up edited, or the edit left behind wasn\'t kept');
+  await ae.turn('SELECT', -1); await wait(80); await ae.read();
+  if (ae.get(c) !== to) bad.push('on coming back, the edit was gone');
+  await wait(1200);                                                        /* (a tap long after the last is a first one) */
+  await press('SEL'); await wait(40); await press('SEL');
+  if (!(await ae.where()).latched) bad.push('SEL tapped twice did not stay on');
+  await press('SEL');
+  if ((await ae.where()).latched) bad.push('a tap did not let SEL go');
+  const mode = ae.get('voice.play');
+  await press('SEQ', { held: 'SEL' }); await ae.read();
+  if (ae.get('voice.play') === mode) bad.push('SEL + SEQ did not change POLY, MONO, UNISON');
+  return { bad, text: 'A sound changed, compared with itself as saved (SEL + FX), left and come back to with SELECT; SEL tapped twice and let go; and SEL + SEQ.' };
 });
 
 /* the patterns, timed by the notes they begin, over the time the FM-1 itself says went by here */
@@ -344,7 +384,7 @@ const checkLoad = kept(async ({ seconds = 30 }, say) => {
 });
 
 const report = f => async (args, say) => { const { text, bad } = await f(args, say); return `${text}\n${verdict(bad)}`; };
-const CHECKS = [['Pages', checkPages], ['Knobs', checkKnobs], ['Controls', checkControls], ['Lights', checkLights], ['Notes', checkNotes], ['Patterns', checkPatterns], ['Sounds', checkSounds], ['Load', checkLoad]];
+const CHECKS = [['Pages', checkPages], ['Knobs', checkKnobs], ['Controls', checkControls], ['Lights', checkLights], ['Edits', checkEdits], ['Notes', checkNotes], ['Patterns', checkPatterns], ['Sounds', checkSounds], ['Load', checkLoad]];
 async function checkEverything(args, say) {
   const all = [], out = [`Æ FM1 ${ae.version}${sim() ? ', in the emulator' : ', on an FM-1'}.`];
   for (const [name, f] of CHECKS) {
@@ -376,19 +416,19 @@ const TOOLS = [
       return out.join('\n');
     } },
   { name: 'list_sounds', title: 'The sounds', read: true, description: 'Every place a sound can be, and what each built-in one is or shows: F01 onwards are built in, U01 to U12 are the person\'s.', props: {}, async run() { ae.names_ = await ae.names(); const out = []; for (const [i, n] of ae.names_.entries()) { const a = await ae.about(i); out.push(a ? `${n}: ${a}` : n); } return out.join('\n'); } },
-  { name: 'load_sound', title: 'Load a sound', description: 'Loads a sound by place (F02, U01) or name. Unsaved changes to the one playing are lost, so ask first if the person has been changing it.', props: { sound: { type: 'string' } }, need: ['sound'],
-    async run({ sound }) { const i = slotOf(sound); await ae.sound(i); await wait(60); return `Loaded ${ae.names_[i]}.${i < ae.factory ? ` ${await ae.about(i)}` : ''}`; } },
+  { name: 'load_sound', title: 'Load a sound', description: 'Loads a sound by place (F02, U01) or name. Unsaved changes to the one playing wait there until it is chosen again, but only the last edit left does, so ask first if fm1_status says an edit waits.', props: { sound: { type: 'string' } }, need: ['sound'],
+    async run({ sound }) { const i = slotOf(sound); await ae.select(i); await wait(60); return `Loaded ${ae.names_[i]}.${i < ae.factory ? ` ${await ae.about(i)}` : ''}`; } },
   { name: 'save_sound', title: 'Save the sound', destroy: true, description: 'Saves the sound to U01 to U12, over what is there. Only when the person asked for it, and to the place they chose.',
     props: { slot: { type: 'string', description: 'U01 to U12' }, name: { type: 'string', maxLength: 15 } }, need: ['slot'],
     async run({ slot, name = '' }) {
       const i = slotOf(slot); if (i < ae.factory) throw new Error('A built-in sound can\'t be saved over: give U01 to U12.');
       const was = ae.names_[i]; await ae.save(i - ae.factory, name.trim()); ae.names_ = await ae.names();
-      return `Saved as ${ae.names_[i]} (${was} was there).`;
+      return `Saved as ${ae.names_[i]} (${was} was there). It is written for good once it is silent: the screen then says SAVED, SAFE TO SWITCH OFF.`;
     } },
   { name: 'play_notes', title: 'Play notes', description: 'Plays notes together for a while (MIDI numbers, 60 is middle C), then lets go. You can\'t hear them: ask what the person heard.',
     props: { notes: { type: 'array', minItems: 1, maxItems: 10, items: { type: 'integer', minimum: 0, maximum: 127 } }, seconds: { type: 'number', minimum: 0.05, maximum: 10 }, velocity: { type: 'integer', minimum: 1, maximum: 127 } }, need: ['notes'],
     async run({ notes, seconds = 1, velocity = 100 }) { const r = await sound(notes, seconds * 1000, velocity); return `Played ${notes.join(', ')} for ${seconds} s on ${r.most} voices.${r.rms_db === undefined ? '' : ` Measured: ${r.rms_db} dB, peak ${r.peak_db} dB.`}`; } },
-  { name: 'press_button', title: 'Press a button', description: `Presses a button as a finger would. with: another held down meanwhile (SEL + PLAY, tapped in time: the tempo; SEL + REC: new parts). PLAY starts the pattern ARP showed last. SAVE twice saves over a sound: use save_sound, and only if asked. Buttons: ${BUTTONS.join(', ')}.`,
+  { name: 'press_button', title: 'Press a button', description: `Presses a button as a finger would. with: another held down meanwhile (SEL + PLAY, tapped in time: the tempo; SEL + REC: new parts; SEL + FX: compare the edit with the sound as saved; SEL + SEQ: poly, mono, unison; SEL + GLO: settings; SEL + HOME: silence). PLAY starts the pattern ARP showed last. SAVE twice saves over a sound: use save_sound, and only if asked. Buttons: ${BUTTONS.join(', ')}.`,
     props: { button: { type: 'string', enum: BUTTONS }, with: { type: 'string', enum: BUTTONS }, hold_ms: { type: 'integer', minimum: 20, maximum: 5000 } }, need: ['button'],
     async run({ button, with: held, hold_ms = 80 }) { if (button === 'SAVE' && (await ae.where()).saving) throw new Error('A second SAVE writes over a sound: use save_sound, with the place the person chose.'); await press(button, { ms: hold_ms, held }); return `${held ? `${held} + ` : ''}${button} pressed. The screen: ${await ae.screen()}`; } },
   { name: 'turn_knob', title: 'Turn a knob', description: `Turns a knob by clicks, + is clockwise. Knobs: ${KNOBS.join(', ')} (K1 to K4 are the four under the screen).`,
@@ -399,6 +439,7 @@ const TOOLS = [
   { name: 'check_knobs', title: 'Check the knobs', description: `Turns every knob on every page a click each way, and checks that it moves its own control and nothing else. ${BACK}`, props: {}, run: report(checkKnobs) },
   { name: 'check_controls', title: 'Check the controls', description: `Sets every control to both ends, its middle and past each end, and checks that it takes each and stops. ${BACK}`, props: {}, run: report(checkControls) },
   { name: 'check_lights', title: 'Check the octave lights', description: `Goes from octave -2 to +2 and checks which octave button is lit at each. ${BACK}`, props: {}, run: report(checkLights) },
+  { name: 'check_edits', title: 'Check edits and Compare', description: `Changes a sound and checks that it is marked, compared, and still there after leaving it; and SEL's latch. An edit already waiting at another sound is lost. ${BACK}`, props: {}, run: report(checkEdits) },
   { name: 'check_notes', title: 'Check for stuck notes', description: `Too many notes at once, quick ones, each voice mode, and PLAY each way: counts voices and checks that none is left sounding. ${BACK}`, props: {}, run: report(checkNotes) },
   { name: 'check_patterns', title: 'Check the patterns\' timing', description: `Starts the arpeggiator, chords, Euclid and Turing and counts their notes against the tempo. ${BACK}`, props: {}, run: report(checkPatterns) },
   { name: 'check_sounds', title: 'Check the built-in sounds', description: `Plays a chord on every built-in sound. ${BACK}`, props: { seconds: { type: 'number', minimum: 0.2, maximum: 4 } }, run: report(checkSounds) },

@@ -1,0 +1,55 @@
+# Backup and restore over USB, in the host simulator (after Subtract 101's)
+wait 600
+turn K1 10
+wait 60
+tap SAVE
+wait 60
+tap SAVE
+wait 9000
+expect unwritten 0
+expect slot 34
+expect macro.condition 112
+backup out:u.aefm1bak
+wait 200
+# changed, and saved over
+turn K1 -30
+wait 60
+tap SAVE
+wait 60
+tap SAVE
+wait 60
+press SEL
+wait 60
+tap GLO
+release SEL
+wait 60
+turn K1 3
+wait 9000
+expect setup.theme 3
+expect macro.condition 52
+restore out:u.aefm1bak
+wait 400
+expect restore_rc 0
+expect slot 34
+expect macro.condition 112
+expect setup.theme 0
+expect edited 0
+reboot
+wait 600
+expect slot 34
+expect macro.condition 112
+# a damaged one changes nothing
+backup out:v.aefm1bak
+backup_damage out:v.aefm1bak
+tap HOME
+wait 200
+turn K1 -30
+wait 60
+tap SAVE
+wait 60
+tap SAVE
+wait 9000
+expect macro.condition 52
+restore out:v.aefm1bak
+wait 400
+expect macro.condition 52

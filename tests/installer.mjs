@@ -74,9 +74,10 @@ for (const midi of [true, false]) {
   if (!midi) {
     check(await p.isDisabled("#go"), "a browser without Web MIDI: Install stays off: " + (await p.textContent("#status") + await p.textContent("#alert")).slice(0, 90));
   } else {
-    check(await p.isEnabled("#go") && /Æ FM1 0\.6-dev/.test(await p.textContent("#status")), "opened from disk, offline: the package loads, Install is on");
-    check(/have run on one FM-1 so far/.test(await p.textContent(".backup")), "it says how little this has run, and to copy the whole FM-1 first");
-    check((await p.getAttribute(".baklink", "href")).endsWith("/m-flasher") && await p.isVisible(".baklink"), "with the link to M-Flasher");
+    check(await p.isEnabled("#go") && /Æ FM1 0\.7-dev/.test(await p.textContent("#status")), "opened from disk, offline: the package loads, Install is on");
+    const bk = await p.textContent("#bk");
+    check(/Earlier ones have run on one FM-1 so far/.test(bk) && /M-Flasher/.test(bk), "it says how little this has run, and when to copy the whole FM-1");
+    check(await p.locator("#bk button:visible").count() > 0 && /12 sounds/.test(bk), "it backs up and restores your sounds, settings and patterns");
     check(await p.isVisible("#mbootopt") && !await p.isChecked("#mboot"), "m-bootloader is offered and not ticked");
     if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], "installer.png") });
     await p.click("#go");

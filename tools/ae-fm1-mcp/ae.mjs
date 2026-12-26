@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Æ FM1 from a computer: the messages (app/remote.inc). After FM 101's web/control/fm.js (MPL-2.0, same author).
 // A link is { send(bytes), onmessage }: send takes a whole SysEx, F0 .. F7; onmessage is called with each frame received.
-export const PROTO = 3;
+export const PROTO = 4;
 const HEAD = [0xF0, 0x7D, 0x4C, 0x59];
 export const BUTTONS = ['FX', 'SEL', 'ENV', 'LFO', 'EDIT', 'GLO', 'HOME', 'SAVE', 'ARP', 'SEQ', 'PLAY', 'REC', 'OCT-', 'OCT+'];
 export const KNOBS = ['SELECT', 'ALGORITHM', 'PRESETS', 'K1', 'K2', 'K3', 'K4'];
@@ -32,7 +32,7 @@ export class AE {
   async open(ms = 700) {
     const d = await this.ask(1, [], ms);
     this.version = strs(d.slice(5))[0]; this.factory = d[3]; this.slots = d[3] + d[4];
-    if (d[0] !== PROTO) throw new Error(`this FM-1 runs Æ FM1 ${this.version}, which can't be worked from here: this assistant needs one from 0.6 on, and the one that came with it`);
+    if (d[0] !== PROTO) throw new Error(`this FM-1 runs Æ FM1 ${this.version}, which can't be worked from here: this assistant needs one from 0.7 on, and the one that came with it`);
     this.controls = [];
     for (let i = 0, n = num(d, 1); i < n; i++) {
       const q = await this.ask(2, two(i)), s = strs(q.slice(8));
@@ -68,7 +68,8 @@ export class AE {
   async where() {
     const d = await this.ask(14), lit = num(d, 6), keys = d.slice(8, 12).reduce((a, x) => a * 128 + x, 0);
     return { page: d[0], at: d[1], of: d[2], saving: !!d[3], large: !!d[4], octave: d[5] - 64, lights: BUTTONS.filter((_, i) => lit >> i & 1),
-      keys: Array.from({ length: 27 }, (_, i) => i).filter(i => keys >> i & 1), knobs: d.slice(12, 16).map(i => (i === 127 ? null : this.controls[i])), name: strs(d.slice(16))[0] };
+      keys: Array.from({ length: 27 }, (_, i) => i).filter(i => keys >> i & 1), knobs: d.slice(12, 16).map(i => (i === 127 ? null : this.controls[i])), name: strs(d.slice(16))[0],
+      ...(f => ({ edited: !!(f & 1), comparing: !!(f & 2), latched: !!(f & 4), waits: !!(f & 8), unwritten: d[d.length - 1] }))(d[d.length - 2]) };
   }
   async names() {
     const out = [];
@@ -81,7 +82,9 @@ export class AE {
   tune() { return this.act(2); }
   reroll() { return this.act(1); }
   partsBefore() { return this.act(3); }
-  sound(slot) { return this.act(4, slot); }
+  sound(slot) { return this.act(4, slot); }                       // as saved
+  select(slot) { return this.act(10, slot); }                     // as SELECT does: an edit waits at its sound
+  compare() { return this.act(11); }
   save(user, name = '') { return this.act(7, user, ...[...name.toUpperCase().slice(0, 15)].map(c => c.charCodeAt(0) & 127)); }
   silence() { return this.act(8); }
   board() { return this.ask(8); }

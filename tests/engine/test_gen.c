@@ -84,6 +84,25 @@ int main(void)
     for (i = 0; i < 128; i++) gen_note(&g, &e, p, (int)i, 0);
     g.want = 0; run(0.5);
     CHECK(gates() == 0 && !lossy_active(&e), "4,000 starts, stops, changes and keys at random: nothing left sounding");
+    {   /* POLY, MONO and UNISON changed, and patterns started, under held keys: nothing may stay on */
+        uint32_t s1 = 1, bad = 0, r;
+        for (r = 0; r < 300; r++) {
+            uint8_t d[128] = {0};
+            begin();
+            for (i = 0; i < 200; i++) {
+                uint32_t q, note;
+                s1 = s1 * 1664525u + 1013904223u, q = s1 >> 12, note = 36 + (q >> 5) % 30;
+                if ((q & 31) < 2) lossy_set_param(&e, LP_PLAY, (int)((q >> 10) % 3));
+                else if ((q & 31) == 3 && (r & 1)) g.want = !g.want;
+                else d[note] ^= 1, gen_note(&g, &e, p, (int)note, d[note] ? 100 : 0);
+                run(0.003);
+            }
+            g.want = 0; run(0.01);
+            for (i = 0; i < 128; i++) if (d[i]) gen_note(&g, &e, p, (int)i, 0);
+            run(0.02); bad += gates() > 0;
+        }
+        CHECK(!bad, "300 runs of playing while POLY, MONO and UNISON change: %u left a note on", bad);
+    }
     printf("\n%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

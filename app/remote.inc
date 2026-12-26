@@ -8,6 +8,7 @@
  *   04 SET (i:2 v:2) .. -> i:2 v:2 as they became
  *   05 STATE           -> slot, playing, which pattern, sag, tuned, seed (5 x 7 bits), then a voice: on, level, heat, cents + 64
  *   06 ACT what arg:2  -> what, 0 done; 1 REROLL 2 TUNE 3 the parts before 4 sound arg 5 PLAY 6 pattern arg 7 save to U arg 8 silence
+ *                         10 sound arg as SELECT does, an edit kept 11 compare
  *   07 NAMES [from:2]  -> from:2, then every sound's name 0 from there, as many as fit
  *   08 BOARD           -> star, shield, x:2 y:2 a part
  *   09 SET BOARD, as 08's answer -> as 08, and BOARD is CUSTOM
@@ -17,14 +18,15 @@
  *   0D LOAD [1: start the peak and LATE again] -> load, peak, voices, cores, why the second stopped, late:2, gaps:2, MHz:2, stack:2,
  *                         battery % (127 not known), 1 on USB power, notes a pattern has begun:2
  *   0E WHERE           -> page, which, of how many, saving, large print, octave + 64, lit buttons:2, lit keys (4 x 7 bits), the four
- *                         knobs' parameters (7F none), "page"
+ *                         knobs' parameters (7F none), "page" 0, then 1 edited, 2 comparing, 4 SEL latched, 8 an edit waits;
+ *                         and what waits to be written, a bit an object
  *   0F PRESS down buttons:2  -> the same (bits, plat.h's B_; let go by itself after 6 s)
  *   10 TURN knob clicks + 64 -> the same (plat.h's EN_)
  *   11 NOTE note velocity (0: let go) -> the same
  *   12 SCREEN          -> what the screen says, in words
  *   13 ABOUT sound     -> a built-in sound's line about itself 0
  *   7F                 -> not understood
- * HELLO's proto is 3 since the patterns (their settings follow the sound's in 02, 03, 04, 0C); 06's save (7) takes a name after arg. */
+ * HELLO's proto is 4 since the patterns and the FM-1's settings (they follow the sound's in 02, 03, 04, 0C) and the end of 0E; 06's save (7) takes a name after arg. */
 #define LY_MAX 440u
 static uint8_t ly[LY_MAX + 8u];
 static uint32_t ly_n;
@@ -46,8 +48,12 @@ static void w_screen(void)               /* the same things in the same order as
     else
         slot_tag(set.slot, t), wt(t), wt(" "), wt(name);
     wt(". ");
-    if (ui.zoom)
+    if (edited())
+        wt(comparing ? "A: AS SAVED. " : "EDITED. ");
+    if (large())
         wt("LARGE PRINT. ");
+    if (ui.sh)
+        wt("SEL IS ON. ");
     wt(PAGE[ui.page].name);
     if (of > 1u)
         wt(" "), wn(at), wt("/"), wn(of);
@@ -56,15 +62,14 @@ static void w_screen(void)               /* the same things in the same order as
         wt("LOAD "), wn(plat_cpu_pct()), wt("%, PEAK "), wn(ui.peak), wt("%, "), wt(two_cores && plat_cpu2_on() ? "2 CORES" : "1 CORE");
         wt(", VOICES "), wn(lossy_active(&eng)), wt(", LATE "), wn(late - ui.late0), wt(", GAPS "), wn(plat_xruns()), wt(". ");
     }
-    if (!ui.zoom && now < ui.big_until && ui.touched != NIL)
+    if (now < ui.big_until && ui.touched != NIL)
         value_text(ui.touched, val(ui.touched), t), wt(ctl(ui.touched)->label), wt(" "), wt(t), wt(". ");
     else
         for (k = 0; k < 4u; k++)
             if (PAGE[ui.page].id[k] != NIL)
                 value_text(PAGE[ui.page].id[k], val(PAGE[ui.page].id[k]), t), wt("K"), wn(k + 1u), wt(" "),
                 wt(ctl(PAGE[ui.page].id[k])->label), wt(" "), wt(t), wt(". ");
-    if (!ui.zoom)
-        wt(help_line(now));
+    wt(help_line(now));
     if (battery() >= 0)
         wt(plat_battery() == 4 ? " USB POWER." : " BATTERY "), plat_battery() == 4 ? (void)0 : (wn((uint32_t)battery()), wt("%."));
 }
@@ -89,7 +94,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
     ly[4] = (uint8_t)(cmd | 0x40u);
     ly_n = 5;
     switch (cmd) {
-    case 1: w1(3), w2(NCTL), w1((int32_t)NSOUNDS), w1((int32_t)NUSER), ws(APP_VERSION); break;
+    case 1: w1(4), w2(NCTL), w1((int32_t)NSOUNDS), w1((int32_t)NUSER), ws(APP_VERSION); break;
     case 2:
         if (n < 2u || r2(p) >= NCTL)
             goto no;
@@ -106,6 +111,8 @@ int app_sysex(const uint8_t *p, uint32_t n)
             i = r2(p);
             if (i >= NCTL)
                 goto no;
+            if (i < LP_N)
+                compare_off();
             param(i, (int32_t)r2(p + 2) - 8192);
             w2(i), w2((uint32_t)(val(i) + 8192));
         }
@@ -117,7 +124,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
             w1((int32_t)(set.seed >> (28u - 7u * i) & 127u));
         for (i = 0; i < LOSSY_VOICES; i++) {
             const lossy_voice_t *v = &eng.v[i];
-            const float c = v->live && v->inc1 > 0.0f ? 1200.0f * fm_log2f(v->inc1 * SR * (1.0f / 440.0f)) - 100.0f * (v->pitch - 69.0f) : 0.0f;
+            const float c = v->live && v->inc1 > 0.0f ? 1200.0f * fm_log2f(v->inc1 * SR * (1.0f / 440.0f)) - 100.0f * (v->pitch - 69.0f + eng.tune) : 0.0f;
             w1(v->live), w1(q7(v->aenv)), w1(q7(eng.heat[i])), w1((int32_t)(c + 64.5f));
         }
         break;
@@ -126,8 +133,10 @@ int app_sysex(const uint8_t *p, uint32_t n)
         int done = 1;
         if (what == 1u) reroll(set.seed * 1664525u + 1013904223u + plat_ms());
         else if (what == 2u) lossy_tune(&eng);
-        else if (what == 3u) reroll(old_seed);
+        else if (what == 3u) reroll(set.old_seed);
         else if (what == 4u && arg < NSLOTS) load(arg);
+        else if (what == 10u && arg < NSLOTS) slot_go(arg);
+        else if (what == 11u) press(B_FX, 1);
         else if (what == 5u) toggle_play();
         else if (what == 6u) param(G(GEN_MODE), (int32_t)arg);
         else if (what == 7u && arg < NUSER) {
@@ -138,7 +147,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
                     nm[i] = p[3u + i] >= 'a' && p[3u + i] <= 'z' ? (char)(p[3u + i] - 32u) : p[3u + i] < 32u || p[3u + i] > 95u ? ' ' : (char)p[3u + i];
                 nm[i] = 0;
             }
-            done = save_to(arg, nm);
+            save_to(arg, nm);
         }
         else if (what == 8u) app_panic();
         else done = 0;
@@ -194,12 +203,13 @@ int app_sysex(const uint8_t *p, uint32_t n)
         break;
     case 14:
         i = page_of(ui.page, &u);
-        w1(ui.page), w1((int32_t)i), w1((int32_t)u), w1(ui.saving), w1(ui.zoom), w1(set.octave + 64), w2(ui.lit);
+        w1(ui.page), w1((int32_t)i), w1((int32_t)u), w1(ui.saving), w1(large()), w1(set.octave + 64), w2(ui.lit);
         for (i = 0; i < 4u; i++)
             w1((int32_t)(ui.on >> (21u - 7u * i) & 127u));
         for (i = 0; i < 4u; i++)
             w1(PAGE[ui.page].id[i] == NIL ? 127 : PAGE[ui.page].id[i]);
         ws(PAGE[ui.page].name);
+        w1((edited() ? 1 : 0) | comparing << 1 | ui.latch << 2 | (waiting ? 8 : 0)), w1(sv.want);
         break;
     case 15:
         if (n < 3u || r2(p + 1) >= 1u << NB)

@@ -2,7 +2,7 @@
 
 An analog-behaving synth for the M-VAVE FM-1, with a circuit board you can crowd. Inspired by Mark Barton's
 [Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
-Version 0.6-dev, in development. Versions 0.3 and 0.4 have run on one FM-1.
+Version 0.7-dev, in development ([changes](CHANGELOG.md)). Versions 0.3 and 0.4 have run on one FM-1.
 
 The name is written AE FM1 in code, file names and USB.
 
@@ -33,7 +33,7 @@ The name is written AE FM1 in code, file names and USB.
     node tests/emulator.mjs; node tests/installer.mjs        # both pages in Chrome (Playwright)
 
 Before installing, copy the whole FM-1 with [M-Flasher](https://github.com/jvitkauskas/m-flasher): Æ FM1 saves its sounds
-where other firmwares save theirs, and has no backup of its own yet.
+where other firmwares save theirs. Between versions of Æ FM1, the installer backs them up and restores them.
 
 **Pages:** press a button again for its next page. Dots and a count such as 2/3 show which one you are on.
 
@@ -42,6 +42,13 @@ one shown last. ALGORITHM is the tempo on those pages, or tap it: hold SEL and t
 
 **Sounds that explain:** F15 to F24 each show one analog quirk, and HOME says what to turn to hear it go. F25 to F33 are
 after familiar kinds of synth, set by what is known of their circuits, not measured against one.
+
+**Easier to see and use:** eight color themes, two of them high contrast, each checked for contrast; large print, held (GLO)
+or always on; low motion; text for a [screen reader](https://github.com/charlesvestal/fm1-reader). SEL tapped twice stays
+on, so every combination works with one hand.
+
+**With SEL:** FX compares your edit with the sound as saved, SEQ changes poly, mono and unison, GLO opens the settings,
+PLAY taps the tempo, REC fits new parts, SAVE brings back the old ones, HOME silences everything.
 
 **Load page:** press GLO three times. It shows the load now, its peak, whether both cores run, late blocks and audio gaps.
 Pick the last factory sound, STRESS TEST, then press PLAY: on this page it holds six notes.

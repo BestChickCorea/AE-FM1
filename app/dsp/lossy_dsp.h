@@ -124,6 +124,7 @@ typedef struct {
 } lossy_fx_t;
 
 typedef struct {
+    volatile float tune;                 /* the whole synth, in semitones */
     float sr, step_s;                    /* step_s: seconds in a step */
     volatile int16_t p[LP_N];
     float sm[LP_N];                      /* the knobs that slide, 0..1 (or their own size), a few ms behind the hand */

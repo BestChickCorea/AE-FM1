@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
 """AE FM1's installer as one HTML file with the firmware inside, to open from disk in Chrome or Edge. fm1-base's own
-installer page (base/web/installer.html), filled in as base/tools/make_site.py fills it; after Subtract 101's
-tools/make_installer.py (MPL-2.0, same author).   tools/make_installer.py [PACKAGE] [OUT]"""
+installer page (base/web/installer.html), filled in as base/tools/make_site.py fills it; with fm1-base's backup page as
+its first section; after Subtract 101's tools/make_installer.py (MPL-2.0, same author).   tools/make_installer.py [PACKAGE] [OUT]"""
 import base64
 import datetime
 import hashlib
@@ -44,6 +44,74 @@ def fonts_inline():
     return "<style>\n" + re.sub(r"url\(([^)]+\.woff2)\)", data, css) + "\n</style>"
 
 
+BK_CSS = """<style>
+  /* the backup section (fm1-base's backup page, inside the installer): in the installer's colours and type */
+  #bk { margin: 8px 0 32px; }
+  #bk h2 { margin-top: 32px; }
+  #bk h3 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+  #bk .card { border: 1px solid color-mix(in srgb, var(--dim) 35%, transparent); border-radius: 10px; padding: 12px 14px;
+              margin: 0 0 12px; }
+  #bk .card p { color: var(--dim); font-size: 15px; }
+  #bk .card p.file { color: var(--fg); }
+  #bk .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  #bk button.quiet, #bk label.pick { font: inherit; background: none; color: var(--fg); border: 1px solid var(--dim);
+              border-radius: 999px; padding: 8px 22px; cursor: pointer; display: inline-block; position: relative; }
+  #bk label.pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #bk label.pick:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+  #bk .status { border-left: 4px solid var(--accent); padding: 6px 12px; margin: 0 0 12px; }
+  #bk .status.err { border-left-color: var(--bad); }
+  #bk .status.ask { border-left-color: #e2a63c; }
+  #bk .status p { margin: 0; }
+  #bk #bk-alert { color: var(--bad); font-weight: 600; }
+  #bk #bk-alert:empty { display: none; }
+  #bk progress { margin: 0 0 12px; }
+  #bk progress[hidden] { display: none; }
+  #bk ul.small { padding-left: 20px; margin: 0; }
+  #bk ul.ports { list-style: none; padding: 0; }
+  #bk ul.ports li { display: flex; gap: 10px; align-items: center; margin: 0 0 6px; }
+  #bk .ask { border-top: 1px solid color-mix(in srgb, var(--dim) 35%, transparent); margin-top: 12px; padding-top: 10px; }
+  #bk .ask p { color: var(--fg); }
+  #bk kbd { font: 600 .9em inherit; border: 1px solid var(--dim); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; }
+</style>
+"""
+
+
+def with_backup(html, bak):
+    """fm1-base's backup page as the installer's first section ("Back up first"): its markup with its ids prefixed
+    bk- (both pages use status, alert, bar, backup, restore...), its script with the same ids in a scope of its own"""
+    body = bak[bak.index("<main>") + 6:bak.index("</main>")]
+    body = re.sub(r"<h1>.*?</h1>\s*", "", body, count=1, flags=re.S)
+    body = re.sub(r'<p class="lede">.*?</p>\s*', "", body, count=1, flags=re.S)   # (the section says it)
+    scripts = re.findall(r"<script>(.*?)</script>", bak, flags=re.S)
+    if len(scripts) != 1:
+        raise SystemExit("base/web/backup/index.html: expected one script")
+    js = scripts[0]
+    ids = sorted(set(re.findall(r'\sid="([^"]+)"', body)), key=len, reverse=True)
+    for i in ids:
+        body = re.sub(r'(\s(?:id|for|aria-labelledby|aria-describedby)=")' + re.escape(i) + '"', r"\1bk-" + i + '"', body)
+        js = js.replace(f'$("{i}")', f'$("bk-{i}")')
+    left = [m for m in re.findall(r'\$\("([^"]+)"\)', js) if not m.startswith("bk-")]
+    if left:
+        raise SystemExit(f"backup page: script ids not renamed: {sorted(set(left))}")
+    body = body.replace("<h2", "<h3").replace("</h2>", "</h3>")
+    section = ('<section id="bk" aria-labelledby="bk-h">\n  <h2 id="bk-h">Back up first</h2>\n'
+               '  <p class="small">If the FM-1 runs &AElig; FM1 0.7 or later, back up your sounds, settings and patterns here, and '
+               'restore them after. From any other firmware, or an earlier &AElig; FM1, copy the whole FM-1 with <a href="' + FLASHER + '" '
+               'target="_blank" rel="noopener">M-Flasher</a> instead: saving in &AElig; FM1 overwrites what others saved. '
+               '<strong>This is a development build.</strong> Earlier ones have run on one FM-1 so far, briefly.</p>\n' + body + '</section>\n  <h2>Install</h2>\n')
+    # the installer's "Back up first" box becomes the section; the confirm dialog's link goes to it
+    a = html.index('<p class="backup">')
+    b = html.index("</p>", a) + 4
+    html = html[:a] + section + html[b:]
+    html = html.replace('href="../backup/" target="_blank" rel="noopener"', 'href="#bk"')
+    html = one(html, "</style>", BK_CSS.split("<style>", 1)[1].rsplit("</style>", 1)[0] + "</style>")
+    close = ("\n<script>\n/* the confirm dialog's \"Back up\" link: close the dialog and go to the section */\n"
+             "document.querySelectorAll('dialog a[href=\"#bk\"]').forEach((a) => a.addEventListener('click', () => "
+             "{ const d = a.closest('dialog'); if (d && d.open) d.close('cancel'); }));\n</script>\n")
+    return one(html, "</body>", "<script>\n(() => {\n" + js + "\n})();\n</script>" + close + "</body>")
+
+
+
 conf = ms.read_conf(ROOT / "app/fm1.toml")
 pkg = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "app/build/ae-fm1.fwsc"
 out = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "site/AE FM1 Installer.html"
@@ -58,15 +126,7 @@ html = (BASE / "web/installer.html").read_text(encoding="utf-8")
 lib = "\n".join(ms.strip_module((BASE / "web" / f).read_text(encoding="utf-8")) for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))
 meta = json.dumps({"version": version, "product": product, "pkg": pkg_name, "backup": True, "res": None,
                    "boot": {"pkg": boot_name, "version": ms.MBOOT_VERSION, "sha256": hashlib.sha256(boot.read_bytes()).hexdigest()}})
-# what this one can cost, said where the page says "back up first"
-html = one(html, 'confirmbak: "Installing can lose what {{NAME}} has saved."',
-           'confirmbak: "This is a development build. Earlier ones have run on one FM-1 so far, briefly. {{NAME}} keeps its sounds where Subtract 101, Pleroma and '
-           'other firmwares keep theirs, so saving in it overwrites what they saved. Copy the whole FM-1 first."')
-html = one(html, 'confirmbak: "書き込みで {{NAME}} に保存したものが消えることがあります。"',
-           'confirmbak: "{{NAME}} は開発中の試作版で、以前の版を 1 台の実機で短時間動かしただけです。ほかのファームウェアが保存した音色などが消えることがあります。先に FM-1 全体をバックアップしてください。"')
-html = one(html, 'backuplink: "Back up {{NAME}}"', 'backuplink: "Copy the whole FM-1 with M-Flasher"')
-html = one(html, 'backuplink: "{{NAME}} をバックアップする"', 'backuplink: "M-Flasher で FM-1 全体をバックアップする"')
-html = one(html, 'href="../backup/"', f'href="{FLASHER}"', 2)
+html = one(html, 'confirmbak: "Installing can lose what {{NAME}} has saved."', 'confirmbak: "Installing can lose what is saved on the FM-1. Back up, or copy the whole FM-1, first."')
 repo = conf.get("repo", "")
 for k, v in (("RES", f"{NAME}'s data"), ("RES_JA", f"{NAME} のデータ"), ("NAME", NAME), ("REPO", repo), ("REPO_SHORT", re.sub(r"^https?://", "", repo)),
              ("LICENSE", conf.get("licence", "MPL-2.0")), ("CREDITS", "")):
@@ -78,6 +138,7 @@ html = one(html, f"<h1>Install {NAME}</h1>", f'<h1>Install {NAME}</h1>\n  <p><st
            f'{datetime.date.today():%-d %B %Y}. Identity {product}, SHA-256 <code>{sha[:16]}</code>.</p>')
 html = one(html, '<p><a href="../" data-t="manual">', '<p hidden><a href="#" data-t="manual">')
 html = one(html, "<head>", "<head>\n" + embed_fetch({pkg_name: raw, boot_name: boot.read_bytes()}))
+html = with_backup(html, ms.tool_pages(ROOT / "app", conf, {"NAME": NAME})["backup/index.html"])
 html = re.sub(r'<link[^>]*\.\./fonts/fonts\.css[^>]*>', lambda m: fonts_inline(), html)
 if re.findall(r"\{\{[A-Z_]+\}\}", html):
     raise SystemExit("installer: something was not filled in")

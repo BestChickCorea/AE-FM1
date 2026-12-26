@@ -78,7 +78,7 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--copper);tou
 @media(max-width:760px){.mac{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <section id="play" aria-label="Sound and macros">
-<div class="row"><button class="go" id="run" aria-pressed="false">Play by itself</button><select id="how" aria-label="What it plays"></select><select id="sound" aria-label="Sound"></select><button id="tune">Tune</button><button id="reroll">New parts</button><button id="unroll">Parts before</button></div>
+<div class="row"><button class="go" id="run" aria-pressed="false">Play by itself</button><select id="how" aria-label="What it plays"></select><select id="sound" aria-label="Sound"></select><button id="ab" aria-pressed="false">Compare</button><button id="tune">Tune</button><button id="reroll">New parts</button><button id="unroll">Parts before</button></div>
 <p id="about" role="status"></p>
 <div class="mac" id="mac"></div>
 <details id="pats"><summary>Patterns</summary><div class="shape" id="pat"></div></details>
@@ -128,8 +128,8 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--copper);tou
 </style>
 <details id="all"><summary>Every other control</summary><div id="rest"></div></details>
 <details><summary>On the panel and the computer keyboard</summary>
-<p>HOME has the four macros. EDIT is oscillators, ENV filter and envelopes, LFO, SEQ voices, FX effects, GLO the board, supply and load, ARP the patterns. Press a button again for its next page: the dots and 2/3 on the screen say which. An octave light means the keys have moved from middle C, and which way. Hold GLO for large print.</p>
-<p>SELECT chooses the sound and PRESETS the board. PLAY starts the pattern ARP showed last, on your last chord. Tap SEL with PLAY for the tempo. REC tunes, and SEL with REC fits new parts. SAVE, turn SELECT, then SAVE keeps a sound in this browser.</p>
+<p>HOME has the four macros. EDIT is oscillators, ENV filter and envelopes, LFO, SEQ voices, FX effects, GLO the board, supply, load and settings, ARP the patterns. Press a button again for its next page: the dots and 2/3 on the screen say which. An octave light means the keys have moved from middle C, and which way. Hold GLO for large print.</p>
+<p>SELECT chooses the sound and PRESETS the board. PLAY starts the pattern ARP showed last, on your last chord. Tap SEL with PLAY for the tempo. REC tunes, and SEL with REC fits new parts. SEL with FX compares your edit with the sound as saved, with SEQ changes poly and mono, with HOME silences everything. SEL tapped twice stays on. SAVE, turn SELECT, then SAVE keeps a sound in this browser.</p>
 <p><kbd>A</kbd> to <kbd>'</kbd> are white keys from F3, with the sharps on the row above. <kbd>Z</kbd> <kbd>X</kbd> octave, <kbd>Space</kbd> play, <kbd>1</kbd> to <kbd>8</kbd> the four knobs, <kbd>Esc</kbd> HOME.</p></details>
 <footer><p><span id="build"></span> Inspired by Mark Barton's <a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Why Modern Digital Synthesis Is More Analog Than Analog</a>. Unofficial: not made or endorsed by M-VAVE. Built on fm1-base by Charles Vestal and felucca-bsp (MPL-2.0).</p></footer>
 </main>
@@ -179,6 +179,7 @@ async function poll(){
     $('run').setAttribute('aria-pressed',!!S.play);$('run').textContent=S.play?'Stop':'Play by itself';$('how').value=S.how;
     if(S.slot!==slot){slot=S.slot;await namesNow();$('sound').value=slot;hist.length=0;$('undo').disabled=true;await pullBoard();}
     glow();}
+  if(ticks%4===1){const w=await ask(14);if(w){const f=w[w.length-2];$('ab').disabled=!(f&1);$('ab').setAttribute('aria-pressed',!!(f&2));$('ab').textContent=f&2?'As saved':f&1?'Compare edit':'Compare';}}
   if(++ticks%4===0&&!busy){const was=V[id('board.layout')];await pull();if(V[id('board.layout')]!==was)await pullBoard();}
   setTimeout(poll,110);
 }
@@ -186,7 +187,7 @@ async function poll(){
 let busy=0;const MAC=['macro.condition','macro.rail','macro.bias','macro.proximity'],SHAPE={Waves:['osc.wave1','osc.wave2'],'':['osc.mix','osc.detune','osc.pulse_width','osc.start'],Filter:['filter.cutoff','filter.resonance','filter.env_amount','filter.drive'],'Filter envelope':['filter_env.attack','filter_env.decay','filter_env.sustain','filter_env.release'],'Amp envelope':['amp_env.attack','amp_env.decay','amp_env.sustain','amp_env.release']},PAT={'':['pattern.tempo'],Arpeggio:['arp.order','arp.rate','arp.octaves','arp.gate'],Chords:['chords.progression','chords.voicing','chords.rhythm','chords.key'],Euclid:['euclid.steps','euclid.hits','euclid.rotate','euclid.rate'],Turing:['turing.length','turing.change','turing.range','turing.rate']},SKIP=[...MAC,'board.layout','pattern.play',...Object.values(SHAPE).flat(),...Object.values(PAT).flat()];
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function ctl(i){const p=P[i];return p.ch?`<label class="s"><span>${esc(p.label)}</span><select data-p="${i}">${p.ch.map((c,k)=>`<option value="${k+p.lo}">${esc(c)}</option>`).join('')}</select><small>${esc(p.what)}</small></label>`:`<label class="s"><span>${esc(p.label)} <b data-v="${i}"></b></span><input type="range" data-p="${i}" min="${p.lo}" max="${p.hi}"><small>${esc(p.what)}</small></label>`;}
-const GROUP={osc:'Oscillators',filter:'Filter',filter_env:'Filter envelope',amp_env:'Amp envelope',lfo:'LFO',voice:'Voices',chorus:'Effects',delay:'Effects',reverb:'Effects',patch:'Voices',rail:'Supply and drift',drift:'Supply and drift'};
+const GROUP={osc:'Oscillators',filter:'Filter',filter_env:'Filter envelope',amp_env:'Amp envelope',lfo:'LFO',voice:'Voices',chorus:'Effects',delay:'Effects',reverb:'Effects',patch:'Voices',rail:'Supply and drift',drift:'Supply and drift',setup:'The FM-1\'s settings'};
 function build(){
   $('mac').innerHTML=MAC.map(k=>ctl(id(k))).join('');
   $('shape').innerHTML=Object.entries(SHAPE).map(([n,a])=>(n?`<h3>${n}</h3>`:'')+a.map(k=>ctl(id(k)).replace('class="s"',k.startsWith('osc.wave')?'class="s w"':'class="s"')).join('')).join('')+'<p id="hide" role="status" hidden>The filter still opens slowly, so the start sounds soft. Lower the filter envelope\'s ATTACK too.</p>';
@@ -209,8 +210,8 @@ document.addEventListener('input',e=>{const i=e.target.dataset?.p;if(i===undefin
 const need=f=>async(...a)=>{if(!on){msg('Turn the FM-1 on first: press its screen.');return;}await f(...a);};
 $('run').onclick=()=>{power();if(on)act(5);};
 $('how').onchange=need(()=>act(6,+$('how').value));
-$('sound').onchange=need(async()=>{endTest();slot=+$('sound').value;hist.length=0;$('undo').disabled=true;await act(4,slot);await tell();await pull();await pullBoard();});
-$('tune').onclick=need(()=>act(2));$('reroll').onclick=need(()=>act(1));$('unroll').onclick=need(()=>act(3));
+$('sound').onchange=need(async()=>{endTest();slot=+$('sound').value;hist.length=0;$('undo').disabled=true;await act(10,slot);await tell();await pull();await pullBoard();});
+$('ab').onclick=need(async()=>{await act(11);await pull();});$('tune').onclick=need(()=>act(2));$('reroll').onclick=need(()=>act(1));$('unroll').onclick=need(()=>act(3));
 $('boards').onclick=need(async e=>{const b=e.target.dataset.b;if(b===undefined)return;keep();await setP(id('board.layout'),+b);showP();await pullBoard();});
 
 /* ---- the board ---- */

@@ -337,14 +337,16 @@ void lossy_note_on(lossy_t *e, int32_t note, int32_t vel)
         lossy_note_off(e, note);
         return;
     }
+    /* the keys down, whichever way it plays: POLY, MONO and UNISON may change under a held key */
+    stack_remove(e, note);
+    if (e->nstack >= sizeof e->stack)
+        stack_remove(e, e->stack[0]);
+    e->stack[e->nstack++] = (int8_t)note;
     if (e->p[LP_PLAY] == LM_POLY) {
         voice_start(e, voice_pick(e, note), note, vel, 1);
         e->last_pitch = (float)note;
         return;
     }
-    stack_remove(e, note);
-    if (e->nstack < sizeof e->stack)
-        e->stack[e->nstack++] = (int8_t)note;
     for (i = 0; i < LOSSY_VOICES; i++)
         if (i < n)
             voice_start(e, i, note, vel, e->nstack > 1u);
@@ -355,9 +357,9 @@ void lossy_note_on(lossy_t *e, int32_t note, int32_t vel)
 void lossy_note_off(lossy_t *e, int32_t note)
 {
     uint32_t i;
-    if (e->p[LP_PLAY] != LM_POLY && e->nstack) {
+    stack_remove(e, note);
+    if (e->p[LP_PLAY] != LM_POLY) {
         int32_t back;
-        stack_remove(e, note);
         if (e->nstack) {
             back = e->stack[e->nstack - 1u];
             for (i = 0; i < LOSSY_VOICES; i++)
@@ -372,7 +374,7 @@ void lossy_note_off(lossy_t *e, int32_t note)
         }
     }
     for (i = 0; i < LOSSY_VOICES; i++)
-        if (e->v[i].gate && e->v[i].note == note)
+        if (e->v[i].gate && (e->v[i].note == note || !e->nstack))       /* (no key down: nothing may be held) */
             voice_let_go(&e->v[i]);
 }
 void lossy_all_off(lossy_t *e)
@@ -562,7 +564,7 @@ void lossy_control(lossy_t *e)
         cents = cond * own * (14.0f * t->pitch + (3.0f / 127.0f) * (float)e->key_tol[v->note & 0x7F]
                               + 6.0f * t->scale * (v->pitch - 60.0f) * (1.0f / 12.0f)) - 8.0f * sag - 25.0f * warm
                 - 6.0f * chip * (1.0f + 2.0f * t->tempco);      /* each voice by its own amount: a chord spreads as it warms */
-        f1 = v->pitch - 69.0f + (cents + cond * own * d1) * 0.01f + (e->p[LP_LFO_DEST] == LD_PITCH ? depth * 2.0f : 0.0f);
+        f1 = v->pitch - 69.0f + e->tune + (cents + cond * own * d1) * 0.01f + (e->p[LP_LFO_DEST] == LD_PITCH ? depth * 2.0f : 0.0f);
         f2 = f1 + (float)e->p[LP_SEMI] + 0.01f * ((float)e->p[LP_DETUNE] + cond * own * (9.0f * t->pitch2 + d2 - d1));
         if (uni > 0.0f) {                                      /* six on one key: a little apart even when mint */
             f1 += ((float)i - 2.5f) * 0.02f;

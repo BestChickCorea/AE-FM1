@@ -1,15 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* The screen: 0 the sound's name, 24 the page's picture (118), 142 the four knobs (48), 190 in words. Part of app.c. */
-#undef C_BLACK
-#undef C_WHITE
-#define C_BLACK RGB(24, 20, 17)
-#define C_WHITE RGB(255, 246, 232)
-static const uint16_t VC[LOSSY_VOICES] = {RGB(255, 157, 77), RGB(255, 214, 92), RGB(150, 222, 120), RGB(110, 210, 235), RGB(178, 168, 255), RGB(255, 150, 190)};
-static uint16_t mix16(uint16_t a, uint16_t b, float q)
-{
-    const int32_t k = (int32_t)(fm_clampf(q, 0.0f, 1.0f) * 32.0f), r = a >> 11, g = a >> 5 & 63, l = a & 31;
-    return (uint16_t)((r + (((b >> 11) - r) * k >> 5)) << 11 | (g + (((b >> 5 & 63) - g) * k >> 5)) << 5 | (l + (((b & 31) - l) * k >> 5)));
-}
+static int measuring;                   /* wrap_text counts its lines and draws none */
 static uint32_t wrap_text(int32_t x, int32_t y, int32_t w, const felucca_font_t *f, int32_t lh, uint32_t most, const char *s, uint16_t col)
 {
     char line[64];
@@ -25,15 +16,37 @@ static uint32_t wrap_text(int32_t x, int32_t y, int32_t w, const felucca_font_t 
         line[m] = 0;
         if (n && text_w(f, line) > w) {
             line[n] = 0;
-            cv_text(x, y + (int32_t)lines++ * lh, f, line, col);
+            if (!measuring)
+                cv_text(x, y + (int32_t)lines * lh, f, line, col);
+            lines++;
             n = 0;
             continue;
         }
         n = m, s += k;
     }
-    if (n && lines < most)
-        cv_text(x, y + (int32_t)lines++ * lh, f, line, col);
+    if (n && lines < most) {
+        if (!measuring)
+            cv_text(x, y + (int32_t)lines * lh, f, line, col);
+        lines++;
+    }
     return lines;
+}
+static const struct { const felucca_font_t *f; int32_t lh; } FACE[4] = {{&FONT_L, 34}, {&FONT_M, 26}, {&FONT_S, 18}, {&FONT_XS, 15}};
+static int32_t words(int32_t y, int32_t h, uint32_t k, const char *s, uint16_t col)    /* in the largest face they fit in, from face k down; its height */
+{
+    uint32_t n;
+    for (;; k++) {
+        measuring = 1, n = wrap_text(0, 0, 228, FACE[k].f, 0, 30, s, 0), measuring = 0;
+        if (k == 3u || (int32_t)n * FACE[k].lh <= h)
+            break;
+    }
+    return (int32_t)wrap_text(6, y, 228, FACE[k].f, FACE[k].lh, (uint32_t)(h / FACE[k].lh), s, col) * FACE[k].lh;
+}
+static int32_t line(int32_t x, int32_t y, int32_t w, uint32_t k, const char *s, uint16_t col)      /* one line, smaller if it must be */
+{
+    while (k < 3u && text_w(FACE[k].f, s) > w)
+        k++;
+    return cv_text(x, y, FACE[k].f, s, col);
 }
 static void centred(int32_t x, int32_t w, int32_t y, const felucca_font_t *f, const char *s, uint16_t c) { cv_text(x + (w - text_w(f, s)) / 2, y, f, s, c); }
 
@@ -72,10 +85,10 @@ static void v_board(void)                /* parts by voice: round oscillator, we
             if (m->bleed[v][k] > 0.04f)
                 cv_line(bx(LB_PART(m->near[v][k], LB_OSC)), by(LB_PART(m->near[v][k], LB_OSC)), bx(LB_PART(v, LB_FILT)), by(LB_PART(v, LB_FILT)),
                         mix16(C_BLACK, C_WHITE, 0.12f + 0.75f * prox * m->bleed[v][k]));
-    cv_rect(bx(LB_PSU) - 8, by(LB_PSU) - 6, 17, 13, C_DIM);
-    centred(bx(LB_PSU) - 12, 25, by(LB_PSU) - 7, &FONT_T, "PSU", C_WHITE);
+    cv_rect(bx(LB_PSU) - 8, by(LB_PSU) - 6, 17, 13, C_GRAY);
+    centred(bx(LB_PSU) - 12, 25, by(LB_PSU) - 7, &FONT_T, "PSU", C_BLACK);
     for (v = 0; v < LOSSY_VOICES; v++) {
-        const uint16_t c = eng.v[v].live ? VC[v] : mix16(C_BLACK, VC[v], 0.45f);
+        const uint16_t c = eng.v[v].live ? th_v[v] : mix16(C_BLACK, th_v[v], IDLE);
         const int32_t ox = bx(LB_PART(v, LB_OSC)), oy = by(LB_PART(v, LB_OSC)), fx = bx(LB_PART(v, LB_FILT)), fy = by(LB_PART(v, LB_FILT)),
                       ax = bx(LB_PART(v, LB_VCA)), ay = by(LB_PART(v, LB_VCA));
         char t[2] = {(char)('1' + v), 0};
@@ -168,13 +181,13 @@ static void v_voices(void)               /* each voice: how loud, how warm, how 
     for (v = 0; v < LOSSY_VOICES; v++) {
         const int32_t y = 4 + (int32_t)v * 19, w = (int32_t)(fm_clampf(eng.v[v].aenv, 0.0f, 1.0f) * 116.0f);
         char t[2] = {(char)('1' + v), 0};
-        cv_text(8, y, &FONT_XS, t, VC[v]);
+        cv_text(8, y, &FONT_XS, t, th_v[v]);
         cv_rect(24, y + 5, 116, 6, C_LINE);
-        cv_rect(24, y + 5, w, 6, VC[v]);
+        cv_rect(24, y + 5, w, 6, th_v[v]);
         cv_rect(190, y + 1, 1, 13, C_DIM);
         if (eng.v[v].live && eng.v[v].note >= 0) {
             const float c = 1200.0f * fm_log2f(eng.v[v].inc1 * SR * (1.0f / 440.0f)) - 100.0f * (eng.v[v].pitch - 69.0f);
-            cv_rect(188 + (int32_t)fm_clampf(c * 2.0f, -40.0f, 40.0f), y + 3, 5, 9, VC[v]);
+            cv_rect(188 + (int32_t)fm_clampf(c * 2.0f, -40.0f, 40.0f), y + 3, 5, 9, th_v[v]);
         }
     }
 }
@@ -185,22 +198,38 @@ static void v_load(void)                 /* how hard the FM-1 is working: the nu
     num((int32_t)plat_cpu_pct(), t), cat(t, "%");
     cv_text(10, 6, &FONT_L, t, C_WHITE);
     t[0] = 0, cat(t, "PEAK "), num((int32_t)ui.peak, n), cat(t, n), cat(t, "%");
-    cv_text(110, 14, &FONT_M, t, ui.peak >= 85u ? RGB(255, 110, 90) : C_HI);
+    cv_text(110, 14, &FONT_M, t, ui.peak >= 85u ? th_warn : C_HI);
     t[0] = 0, cat(t, two_cores && plat_cpu2_on() ? "2 CORES" : "1 CORE");
     if (two_cores && !plat_cpu2_on())
         cat(t, " (SECOND GAVE UP: "), num(plat_cpu2_gave_up(), n), cat(t, n), cat(t, ")");
-    cv_text(10, 48, &FONT_S, t, two_cores && plat_cpu2_on() ? C_GRAY : RGB(255, 110, 90));
+    cv_text(10, 48, &FONT_S, t, two_cores && plat_cpu2_on() ? C_GRAY : th_warn);
     t[0] = 0, cat(t, "VOICES "), num((int32_t)lossy_active(&eng), n), cat(t, n), cat(t, "   LATE "), num((int32_t)(late - ui.late0), n), cat(t, n);
     cat(t, "   GAPS "), num((int32_t)plat_xruns(), n), cat(t, n);
     cv_text(10, 70, &FONT_S, t, C_GRAY);
     t[0] = 0, cat(t, "CLOCK "), num((int32_t)(khz / 1000u), n), cat(t, khz ? n : "?"), cat(t, " MHZ   STACK 2 "), num((int32_t)plat_cpu2_stack(), n), cat(t, n);
     cv_text(10, 92, &FONT_S, t, C_GRAY);
 }
+static void chord_text(int32_t y, uint32_t face)       /* HOLD's: the notes' names, in one line or two */
+{
+    static const char *const NM[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    int32_t x = 8;
+    uint32_t i;
+    char t[8];
+    for (i = 0; i < gen.nheld; i++) {
+        uint32_t k = gen.held[i], o = 0;
+        while (k >= 12u)
+            k -= 12u, o++;
+        t[0] = 0, cat(t, NM[k]), num((int32_t)o - 1, t + length(t));
+        if (x + text_w(FACE[face].f, t) > 234)
+            x = 8, y += FACE[face].lh + 2;
+        x = cv_text(x, y, FACE[face].f, t, C_HI) + 10;
+    }
+}
 static void v_gen(void)                  /* the pattern: what it plays, and where it is now */
 {
     const uint8_t *p = gen_p;
     const uint32_t step = gen.step ? gen.step - 1u : 0u;
-    const int run = gen.want == 1u;
+    const int run = gen.want == 1u, still = set.s[S_LOWMO];
     uint32_t i, n;
     char t[16];
     gen_text(GEN_TEMPO, p[GEN_TEMPO], t);
@@ -215,7 +244,7 @@ static void v_gen(void)                  /* the pattern: what it plays, and wher
             lo = l[i] < lo ? l[i] : lo, hi = l[i] > hi ? l[i] : hi;
         for (i = 0; i < n; i++) {
             const int32_t w = 224 / (int32_t)n, g = (w - 1) * (p[GA_GATE] < 16u ? p[GA_GATE] : 16) / 16, y = 80 - (l[i] - lo) * 70 / (hi > lo ? hi - lo : 1);
-            const int on = run && (p[GA_PAT] == 3u ? l[i] == gen.last : step % n == i);
+            const int on = run && !still && (p[GA_PAT] == 3u ? l[i] == gen.last : step % n == i);
             cv_rect(8 + (int32_t)i * w, y, g < 2 ? 2 : g, 7, on ? C_WHITE : C_HI);
         }
         return;
@@ -230,7 +259,7 @@ static void v_gen(void)                  /* the pattern: what it plays, and wher
             centred(x, w - 3, y + (wide ? 6 : 14), wide ? &FONT_T : &FONT_B, t, i == bar ? C_WHITE : C_HI);
         }
         for (i = 0; i < 8u; i++) {
-            const int at = run && (step & 7u) == i;
+            const int at = run && !still && (step & 7u) == i;
             cv_rect(8 + (int32_t)i * 28, 74, 24, 14, gen_rhythm_hit(p, i) ? at ? C_WHITE : C_HI : at ? C_GRAY : C_LINE);
         }
         return;
@@ -239,7 +268,7 @@ static void v_gen(void)                  /* the pattern: what it plays, and wher
         n = p[GE_STEPS];
         for (i = 0; i < n; i++) {
             const int32_t w = 224 / (int32_t)n, x = 8 + (int32_t)i * w, k = w > 40 ? 40 : w;
-            const int hit = gen_euclid_hit(i, n, p[GE_HITS], p[GE_ROT]), at = run && step % n == i;
+            const int hit = gen_euclid_hit(i, n, p[GE_HITS], p[GE_ROT]), at = run && !still && step % n == i;
             cv_rect(x, hit ? 14 : 58, k - 2, hit ? 58 : 14, hit ? at ? C_WHITE : C_HI : at ? C_GRAY : C_LINE);
             if (!(i & 3u))
                 cv_rect(x, 80, k - 2, 3, C_DIM);         /* the beats, at four steps each */
@@ -250,22 +279,12 @@ static void v_gen(void)                  /* the pattern: what it plays, and wher
         for (i = 0; i < n; i++) {
             const uint32_t reg = gen.reg, q = reg << i | (reg & ((1u << n) - 1u)) >> (n - i);
             const int32_t w = 224 / (int32_t)n, y = 80 - (gen_turing_note(&gen, p, (uint16_t)q) - gen.root) * 70 / (12 * (p[GT_RANGE] + 1));
-            cv_rect(8 + (int32_t)i * w, y, w > 40 ? 38 : w - 2, 7, !i && run ? C_WHITE : C_HI);
+            cv_rect(8 + (int32_t)i * w, y, w > 40 ? 38 : w - 2, 7, !i && run && !still ? C_WHITE : C_HI);
         }
         if (!p[GT_CHANGE])
             cv_text(100, 98, &FONT_S, "LOCKED", C_HI);
         return;
-    default: {                           /* the chord, on two octaves of names */
-        int32_t x = 10;
-        for (i = 0; i < gen.nheld; i++) {
-            static const char *const NM[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-            uint32_t k = gen.held[i], o = 0;
-            while (k >= 12u)
-                k -= 12u, o++;
-            t[0] = 0, cat(t, NM[k]), num((int32_t)o - 1, t + length(t));
-            x = cv_text(x, 34, &FONT_M, t, C_HI) + 8;
-        }
-    }
+    default: chord_text(34, 1);
     }
 }
 static void v_page(void)
@@ -321,12 +340,15 @@ void app_splash(void)
     cv_text((240 - text_w(&FONT_S, APP_VERSION)) / 2, 42, &FONT_S, APP_VERSION, RGB(150, 136, 118));
     cv_blit(0, 92);
 }
+static const char SEL_DOES[] = "SEL with FX: compare. SEQ: poly, mono. GLO: settings. PLAY: tempo. HOME: silence.";
 static const char *help_line(uint32_t now)
 {
     if (ui.page == PG_AENV && slow_filter())
         return "The filter still opens slowly and hides this. Press ENV for its ATTACK.";
     if (now < ui.big_until && ui.touched != NIL && ctl(ui.touched)->what[0])
         return ctl(ui.touched)->what;
+    if (ui.sh)
+        return SEL_DOES;
     return ui.page == PG_HOME && set.slot < NSOUNDS ? SOUNDS[set.slot].about : PAGE[ui.page].what;
 }
 /* the battery, as Subtract 101 draws it: 501 empty to 591 full; a bolt when USB powers the FM-1. Not read yet: nothing */
@@ -349,7 +371,7 @@ static void draw_battery(void)
         cv_line(219, 13, 225, 12, C_HI);
         cv_line(225, 12, 220, 16, C_HI);
     } else if (pc * 16 / 100 > 0)
-        cv_rect(214, 9, pc * 16 / 100, 7, pc > 15 ? C_HI : RGB(255, 90, 80));
+        cv_rect(214, 9, pc * 16 / 100, 7, pc > 15 ? C_HI : th_warn);
 }
 #ifdef PLAT_HOST
 static int over(const char *s)           /* more than its two lines, or a word too wide */
@@ -364,6 +386,7 @@ static int too_wordy(void)
 {
     int n = 0;
     uint32_t i;
+    n += over(SEL_DOES);
     for (i = 0; i < NCTL; i++) n += over(ctl(i)->what);
     for (i = 0; i < NPAGES; i++) n += over(PAGE[i].what);
     for (i = 0; i < NSOUNDS; i++) {
@@ -390,6 +413,89 @@ static void page_marks(void)             /* the button's other pages: a dot each
             cv_rect(x + 2, 6, 3, 3, C_BLACK);
     }
 }
+/* large print, under the header: 216 rows in three bands. What is being turned, with its words; or the page's four, a row
+ * each; or the page in words while SEL is held; or the save */
+static void large_row(uint32_t id, int32_t y)
+{
+    char t[24];
+    int32_t w;
+    value_text(id, val(id), t);
+    line(6, y - 1, 228, 1, ctl(id)->label, C_GRAY);
+    w = line(6, y + 21, 228, 0, t, C_WHITE);
+    if (!ctl(id)->choices && w < 118)
+        cv_rect(118, y + 32, 116, 12, C_LINE), cv_rect(119, y + 33, (val(id) - ctl(id)->lo) * 114 / (ctl(id)->hi - ctl(id)->lo), 10, C_HI);
+}
+static void large_body(uint32_t now)
+{
+    char t[24], n[12];
+    uint32_t k, of;
+    const uint32_t at = page_of(ui.page, &of);
+    if (ui.saving) {
+        slot_tag(NSOUNDS + ui.to, t);
+        line(6, 4, 228, 1, "SAVE TO", C_HI);
+        line(6, 34, 228, 0, t, C_WHITE);
+        line(6, 74, 228, 0, slot_name(NSOUNDS + ui.to), C_WHITE);
+        words(122, 90, 1, "SELECT chooses. SAVE again saves it. HOME leaves.", C_GRAY);
+        return;
+    }
+    if (ui.sh) {
+        int32_t y;
+        t[0] = 0;
+        if (of > 1u)
+            num((int32_t)at, t), cat(t, "/"), num((int32_t)of, t + length(t));
+        y = ui.page == PG_HOME ? the_name(6, 0, &FONT_AE_L, &FONT_L, C_HI) : line(6, 0, 180, 1, PAGE[ui.page].name, C_HI);
+        (void)y;
+        cv_text(232 - text_w(&FONT_M, t), 0, &FONT_M, t, C_GRAY);
+        y = 36 + words(36, 100, 1, ui.page == PG_HOME && set.slot < NSOUNDS ? SOUNDS[set.slot].about : PAGE[ui.page].what, C_WHITE);
+        words(y + 8, 208 - y, 1, SEL_DOES, C_GRAY);
+        return;
+    }
+    if (now < ui.big_until && ui.touched != NIL) {
+        const uint32_t id = ui.touched;
+        const lossy_param_t *q = ctl(id);
+        value_text(id, val(id), t);
+        line(6, 2, 228, 1, q->label, C_HI);
+        line(6, 30, 228, 0, t, C_WHITE);
+        if (!q->choices) {
+            for (k = 0; k < sizeof ENDS / sizeof ENDS[0]; k++)
+                if (ENDS[k].id == id)
+                    cv_text(6, 70, &FONT_S, ENDS[k].lo, C_GRAY), cv_text(234 - text_w(&FONT_S, ENDS[k].hi), 70, &FONT_S, ENDS[k].hi, C_GRAY);
+            cv_rect(6, 90, 228, 14, C_LINE), cv_rect(7, 91, (val(id) - q->lo) * 226 / (q->hi - q->lo), 12, C_HI);
+        }
+        words(116, 100, 1, q->what, C_GRAY);
+        return;
+    }
+    if (ui.page == PG_LOAD) {
+        num((int32_t)plat_cpu_pct(), t), cat(t, "%"), line(6, 0, 110, 0, t, C_WHITE);
+        t[0] = 0, cat(t, "PEAK "), num((int32_t)ui.peak, n), cat(t, n), cat(t, "%"), line(6, 40, 228, 0, t, ui.peak >= 85u ? th_warn : C_HI);
+        num((int32_t)lossy_active(&eng), t), cat(t, " VOICES"), line(6, 80, 228, 0, t, C_WHITE);
+        line(6, 120, 228, 0, two_cores && plat_cpu2_on() ? "2 CORES" : "1 CORE", two_cores && plat_cpu2_on() ? C_WHITE : th_warn);
+        t[0] = 0, cat(t, "LATE "), num((int32_t)(late - ui.late0), n), cat(t, n), cat(t, "  GAPS "), num((int32_t)plat_xruns(), n), cat(t, n);
+        line(6, 164, 228, 1, t, C_GRAY);
+        return;
+    }
+    if (ui.page == PG_HOLD) {
+        line(6, 2, 228, 1, "HOLD", C_HI);
+        chord_text(36, 0);
+        line(6, 116, 228, 0, gen.want ? "PLAYING" : "STOPPED", gen.want ? C_HI : C_GRAY);
+        words(160, 54, 1, "PLAY holds your last chord.", C_GRAY);
+        return;
+    }
+    for (k = 0; k < 4u; k++)
+        if (PAGE[ui.page].id[k] != NIL)
+            large_row(PAGE[ui.page].id[k], (int32_t)k * 54);
+}
+static void draw_large(uint32_t now)
+{
+    int32_t b;
+    for (b = 0; b < 3; b++) {
+        cv_begin(240, 72, C_BLACK);
+        cv_oy = -72 * b;
+        large_body(now);
+        cv_oy = 0;
+        cv_blit(0, 24 + (uint32_t)b * 72u);
+    }
+}
 static void draw(void)
 {
     const uint32_t now = plat_ms();
@@ -397,27 +503,32 @@ static void draw(void)
     uint32_t k;
     ui.drawn = now;
     cv_begin(240, 24, C_BLACK);
-    if (ui.saving) {
+    if (ui.saving && !large()) {
         slot_tag(NSOUNDS + ui.to, t);
         cat(t, "  "), cat(t, slot_name(NSOUNDS + ui.to));
         cv_text(8, 4, &FONT_B, "SAVE TO", C_HI), cv_text(78, 4, &FONT_B, t, C_WHITE);
     } else if (now < ui.msg_until) {
-        const int32_t x = cv_text(8, 4, &FONT_B, ui.msg[0], C_HI);
-        cv_text(x + 8, 4, &FONT_B, ui.msg[1], C_WHITE);
+        const int32_t x = cv_text(8, 4, &FONT_B, ui.msg[0], C_HI), w = text_w(&FONT_B, ui.msg[1]);
+        cv_text(x + 8, w > 200 - x ? 6 : 4, w > 200 - x ? &FONT_XS : &FONT_B, ui.msg[1], C_WHITE);
     } else {
+        const int e = edited();
+        const char *const mark = comparing ? "A: SAVED" : "EDITED";
+        const int32_t mw = e ? text_w(&FONT_T, mark) + 6 : 0, room = 204 - mw - 42;
         slot_tag(set.slot, t);
         cv_text(8, 4, &FONT_B, t, C_HI);
-        cv_text(42, 4, &FONT_B, name, C_WHITE);
+        if (text_w(&FONT_B, name) <= room)
+            cv_text(42, 4, &FONT_B, name, C_WHITE);
+        else
+            cv_text(42, 6, text_w(&FONT_XS, name) <= room ? &FONT_XS : &FONT_T, name, C_WHITE);
+        if (e) {
+            cv_rect(206 - mw, 5, mw, 14, C_LINE);
+            cv_text(209 - mw, 6, &FONT_T, mark, C_WHITE);
+        }
     }
     draw_battery();
     cv_blit(0, 0);
-    if (ui.zoom) {                       /* large print: the page's four, a row each */
-        for (k = 0; k < 4u; k++) {
-            cv_begin(240, 54, C_BLACK);
-            if (PAGE[ui.page].id[k] != NIL)
-                big(PAGE[ui.page].id[k], 0, 54);
-            cv_blit(0, 24 + k * 54u);
-        }
+    if (large()) {
+        draw_large(now);
         return;
     }
     cv_begin(240, 118, C_BLACK);
@@ -458,7 +569,8 @@ static void draw(void)
 }
 void app_ui_init(void)
 {
-    C_LINE = RGB(52, 43, 36), C_DIM = RGB(122, 104, 88), C_GRAY = RGB(214, 197, 174), C_AMB = C_HI = RGB(255, 157, 77);
+    theme_set((uint32_t)set.s[S_THEME]);
+    screen_speed();
     lcd_fill(0, 0, 240, 240, C_BLACK);
     ui.touched = NIL;
     ui.redraw = 1;
@@ -471,14 +583,8 @@ void app_frame(void)
     input();
     ui.peak = plat_cpu_pct() > ui.peak ? plat_cpu_pct() : ui.peak;
     if (gen.moved)
-        gen.moved = 0, gen_dirty = now | 1u, ui.redraw = 1;
-    if (gen_dirty && now - gen_dirty > 1500u && !gen.want && lossy_quiet(&eng)) {        /* kept when nothing sounds: a write stops the audio */
-        gen_kept_t k;
-        memset(&k, 0, sizeof k);
-        k.magic = GEN_MAGIC, k.n = GEN_NP;
-        memcpy(k.p, gen_p, sizeof k.p);
-        gen_dirty = plat_store_save(OBJ_GEN, &k, sizeof k) == 0 ? 0u : now | 1u;
-    }
+        gen.moved = 0, ui.redraw = 1, save_ask(OBJ_GEN);
+    save_tick(plat_ms());
     {
         static uint8_t warned;           /* once, until it has been charged */
         const int32_t pc = battery();
@@ -492,7 +598,9 @@ void app_frame(void)
     ann_tick(now);
     if (busy != was)
         was = busy, ui.redraw = 1;
-    if (ui.redraw || (moving && now - ui.drawn > (lossy_active(&eng) || gen.want ? 66u : 400u))) {
+    if (sv.dark_at)
+        return;                          /* (a write is about to start: nothing is sent to the screen) */
+    if (ui.redraw || (moving && ms_since(now, ui.drawn) > (set.s[S_LOWMO] ? 250u : lossy_active(&eng) || gen.want ? 66u : 400u))) {
         ui.redraw = 0;
         draw();
     }

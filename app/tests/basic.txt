@@ -216,3 +216,143 @@ reboot
 wait 600
 expect pattern.play 4
 expect pattern.tempo 120
+# every scheme's print is clear enough
+expect faint 0
+# 0.7: where you were is kept without SAVE, once all is still
+tap HOME
+wait 60
+turn SELECT -10
+wait 1700
+tap OCT+
+wait 9000
+expect unwritten 0
+reboot
+wait 600
+expect slot 6
+expect octave 1
+tap OCT-
+wait 60
+expect edited 0
+# an edit: marked, compared, and waiting when you come back
+turn K1 10
+wait 1700
+expect edited 1
+shot edited.png
+press SEL
+wait 60
+tap FX
+release SEL
+wait 60
+expect comparing 1
+expect macro.condition 70
+wait 1700
+shot compare.png
+press SEL
+wait 60
+tap FX
+release SEL
+wait 60
+expect comparing 0
+expect macro.condition 90
+turn SELECT 1
+wait 60
+expect slot 7
+expect edited 0
+turn SELECT 1
+wait 60
+turn SELECT -2
+wait 60
+expect slot 6
+expect macro.condition 90
+expect edited 1
+# SEL tapped twice stays, for one hand: SEQ poly, mono; GLO the settings; a tap lets go
+tap SEL
+wait 80
+tap SEL
+wait 60
+expect latched 1
+tap SEQ
+wait 60
+expect voice.play 1
+tap SEQ
+wait 60
+tap SEQ
+wait 60
+expect voice.play 0
+tap GLO
+wait 60
+expect page 21
+wait 2000
+shot sel.png
+tap SEL
+wait 60
+expect latched 0
+turn K1 7
+wait 1700
+expect setup.theme 7
+shot paper.png
+turn K1 -1
+wait 1700
+shot high.png
+turn K2 1
+wait 60
+expect setup.large_print 1
+shot l_turn.png
+wait 1700
+shot l_settings.png
+tap GLO
+wait 1800
+expect page 22
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 1800
+expect page 15
+shot l_load.png
+tap HOME
+wait 1800
+shot l_home.png
+press SEL
+wait 200
+shot l_words.png
+release SEL
+wait 60
+press GLO
+wait 600
+shot l_held.png
+release GLO
+tap SAVE
+wait 1800
+shot l_save.png
+tap HOME
+wait 100
+# SAVE waits for silence, then says so
+key 7 down
+wait 200
+tap SAVE
+wait 60
+turn SELECT 4
+wait 60
+tap SAVE
+wait 60
+expect edited 0
+wait 2500
+expect unwritten 3
+key 7 up
+wait 100
+wait 12000
+expect unwritten 0
+wait 2000
+reboot
+wait 600
+expect setup.theme 6
+expect setup.large_print 1
+expect macro.condition 90
+press SEL
+wait 60
+tap HOME
+release SEL
+wait 100
+expect voices 0
