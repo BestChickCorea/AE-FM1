@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.1-dev
+
+- **Each of the top 7 keys has its own soft and hard.** They read lower toward the edge (struck hard on one FM-1: F 123, F# 102,
+  G 89), so the highest could not reach full velocity. On the TOUCH page, REC, then start on a top key: each of the 7 twice
+  softly, then twice hard. Starting on a lower key teaches the lower 20 as before.
+- Fixed: the small line on the TOUCH page could be longer than the memory set aside for it.
+- Settings take 48 bytes now. Those of 0.7 to 0.9 carry over; an older version than this does not read the new ones.
+
 ## 0.9-dev
 
 - **TOUCH: the keys feel how hard you press.** A harder press is louder and brighter, over about 24 dB and more than two octaves

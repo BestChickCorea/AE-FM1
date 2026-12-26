@@ -192,6 +192,145 @@ wait 120
 key 23 up
 wait 120
 shot touch_top.png
+# each of the top 7 for itself: the last reads low
+tap REC
+wait 1500
+key 20 down 93
+wait 120
+key 20 up
+wait 120
+key 20 down 93
+wait 120
+key 20 up
+wait 120
+key 21 down 90
+wait 120
+key 21 up
+wait 120
+key 21 down 90
+wait 120
+key 21 up
+wait 120
+key 22 down 88
+wait 120
+key 22 up
+wait 120
+key 22 down 88
+wait 120
+key 22 up
+wait 120
+key 23 down 85
+wait 120
+key 23 up
+wait 120
+key 23 down 85
+wait 120
+key 23 up
+wait 120
+key 24 down 93
+wait 120
+key 24 up
+wait 120
+key 24 down 93
+wait 120
+key 24 up
+wait 120
+key 25 down 72
+wait 120
+key 25 up
+wait 120
+key 25 down 72
+wait 120
+key 25 up
+wait 120
+key 26 down 59
+wait 120
+key 26 up
+wait 120
+key 26 down 59
+wait 120
+key 26 up
+wait 120
+key 5 down 99
+wait 120
+key 5 up
+wait 120
+wait 1500
+key 20 down 119
+wait 120
+key 20 up
+wait 120
+key 20 down 123
+wait 120
+key 20 up
+wait 120
+key 21 down 116
+wait 120
+key 21 up
+wait 120
+key 21 down 120
+wait 120
+key 21 up
+wait 120
+key 22 down 114
+wait 120
+key 22 up
+wait 120
+key 22 down 118
+wait 120
+key 22 up
+wait 120
+key 23 down 111
+wait 120
+key 23 up
+wait 120
+key 23 down 115
+wait 120
+key 23 up
+wait 120
+shot touch_7.png
+key 24 down 119
+wait 120
+key 24 up
+wait 120
+key 24 down 123
+wait 120
+key 24 up
+wait 120
+key 25 down 98
+wait 120
+key 25 up
+wait 120
+key 25 down 102
+wait 120
+key 25 up
+wait 120
+key 26 down 85
+wait 120
+key 26 up
+wait 120
+key 26 down 89
+wait 120
+key 26 up
+wait 120
+wait 1500
+expect taught7 1
+expect soft_g 60
+expect hard_g 89
+expect hard_f 123
+expect soft 30
+expect hard 50
+key 26 down 89
+wait 120
+key 26 up
+wait 120
+expect velocity 116
+shot touch_g.png
+key 24 down 123
+wait 120
+key 24 up
+wait 120
+expect velocity 116
 turn K1 -3
 wait 1700
 expect touch 0

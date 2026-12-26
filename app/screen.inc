@@ -379,13 +379,18 @@ static void v_gen(void)                  /* the pattern: what it plays, and wher
 }
 static void v_touch(void)                /* the last key, on this player's own scale */
 {
-    char t[24] = "", n[12];
-    const uint32_t row = teach.row;
+    char t[64] = "", n[12];
+    uint32_t i;
     if (teach.on) {
+        const int top = teach.top && (teach.n || teach.on == 2u);
         cv_text(10, 8, &FONT_L, teach.on == 1u ? "SOFTLY" : "HARD", C_WHITE);
-        num((int32_t)(teach.n[0] + teach.n[1]), t), cat(t, " OF 8"), cv_text(140, 16, &FONT_M, t, C_HI);
-        cv_text(10, 62, &FONT_S, "THE TOP 7 KEYS: TEACH THEM APART", C_GRAY);
-        cv_text(10, 80, &FONT_S, "REC: LEAVE IT AS IT WAS", C_GRAY);
+        num((int32_t)teach.n, t), cat(t, top ? " OF 14" : " OF 8"), cv_text(140, 16, &FONT_M, t, C_HI);
+        cv_text(10, 52, &FONT_S, teach.on == 1u && !teach.n ? "START ON THE KEYS TO TEACH" : top ? "EACH OF THE TOP 7, TWICE" : "THE LOWER 20 KEYS", C_GRAY);
+        cv_text(10, 70, &FONT_S, "REC: LEAVE IT AS IT WAS", C_GRAY);
+        for (i = 0; top && i < 7u; i++) {        /* what each of them still wants: an empty half, or none */
+            cv_rect(10 + (int32_t)i * 32, 94, 28, 12, C_LINE);
+            cv_rect(10 + (int32_t)i * 32, 94, 14 * teach.c[i], 12, C_HI);
+        }
         return;
     }
     if (!SET_V(S_TOUCH)) {
@@ -395,7 +400,7 @@ static void v_touch(void)                /* the last key, on this player's own s
     num(ui.vel, t), cv_text(10, 4, &FONT_L, ui.vel ? t : "PLAY", C_WHITE);
     cv_text(110, 14, &FONT_S, ui.vel < 1u ? "A KEY" : ui.vel < 45u ? "SOFT" : ui.vel < 90u ? "MEDIUM" : "HARD", C_HI);
     cv_rect(10, 46, 220, 12, C_LINE), cv_rect(11, 47, (int32_t)ui.vel * 218 / 127, 10, C_HI);
-    t[0] = 0, cat(t, set.hard[row] ? "YOUR SOFT " : "SOFT "), num(soft_of(row), n), cat(t, n), cat(t, "  HARD "), num(hard_of(row), n), cat(t, n), cat(t, "  THIS "), num(teach.raw, n), cat(t, n);
+    t[0] = 0, cat(t, own7(teach.key) ? "THIS KEY'S SOFT " : set.hard[teach.key >= TOP7] ? "YOUR SOFT " : "SOFT "), num(soft_of(teach.key), n), cat(t, n), cat(t, "  HARD "), num(hard_of(teach.key), n), cat(t, n), cat(t, "  THIS "), num(teach.raw, n), cat(t, n);
     cv_text(10, 66, &FONT_XS, t, C_GRAY);
 }
 static void v_page(void)

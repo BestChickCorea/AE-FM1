@@ -42,9 +42,11 @@ typedef struct {
     uint16_t warm;                       /* the chip's sensor once this FM-1 has warmed up, tenths; 0 not learned (chip_step) */
     int8_t t9;
     uint8_t soft[2], hard[2];            /* the player's touch, taught (touch_teach): the lower 20 keys, the top 7; 0 not */
-    uint8_t rsv[1];
+    uint8_t rsv[1];                      /* (up to 0.9 it ended here: 32 bytes, still read) */
+    uint8_t soft7[7], hard7[7], rsv2[2]; /* each of the top 7 keys for itself; 0 not taught */
 } settings_t;
-_Static_assert(sizeof(settings_t) == 32u && sizeof(patch_t) % 4u == 0u, "stored sizes: a change needs a new version");
+#define SET_OLD 32
+_Static_assert(sizeof(settings_t) == 48u && sizeof(settings_v1_t) != SET_OLD && sizeof(patch_t) % 4u == 0u, "stored sizes: a change needs a new version");
 
 #define GEN_MAGIC 0x31474541u            /* "AEG1" */
 typedef struct { uint32_t magic; uint8_t n, p[GEN_NP], rsv[1]; } gen_kept_t;      /* what PLAY plays, kept by itself */
@@ -376,7 +378,9 @@ static void storage_load(void)
     const int n = plat_store_load(OBJ_SETTINGS, &k, sizeof k);
     uint32_t i;
     memset(&set, 0, sizeof set);
-    if (n == (int)sizeof k.v2 && k.v2.magic == SET_MAGIC && k.v2.version == 1u) {
+    if (n == SET_OLD)
+        memset((uint8_t *)&k + SET_OLD, 0, sizeof k - SET_OLD);
+    if ((n == (int)sizeof k.v2 || n == SET_OLD) && k.v2.magic == SET_MAGIC && k.v2.version == 1u) {
         set = k.v2;
     } else {
         const int id = plat_dev_id();
@@ -811,19 +815,24 @@ static void press(uint32_t b, int sh)
 static const uint8_t SOFT0[2] = {22, 45}, HARD0[2] = {70, 105};
 #define TEACH_N 8u
 #define TEACH_GAP 10                     /* the least between soft and hard, on the ruler */
-static struct { uint8_t on, n[2], v[2][2][TEACH_N], raw, row, last; } teach;     /* on: 1 soft, 2 hard; v[soft, hard][row] */
+#define TOP7 20u                         /* the first of the top 7 keys. On the one FM-1 measured they read lower toward the edge: struck
+                                          * hard, F 123, F# 102, G 89. So each has its own ends */
+/* the lesson: on 1 soft, 2 hard. The first note says which keys it is for. Lower: 8 presses of each, n counts, v keeps them.
+ * Top: each key twice, c[key] counts, v[..][key] the mean of two (soft) or the harder (hard) */
+static struct { uint8_t on, top, n, c[7], v[2][TEACH_N], raw, key; } teach;
 static void touch_ruler(void)
 {
     sn_cfg.d_floor = 430, sn_cfg.d_ceil = 1000, sn_cfg.d_curve = 100;
     sn_cfg.t_lo = 18, sn_cfg.t_hi = 48, sn_cfg.t_curve = 100;
     sense_cal_reset();
 }
-static int32_t soft_of(uint32_t row) { return set.hard[row] ? set.soft[row] : SOFT0[row]; }
-static int32_t hard_of(uint32_t row) { return set.hard[row] ? set.hard[row] : HARD0[row]; }
-static uint32_t touch_scaled(uint32_t raw, uint32_t row)      /* 12 at soft, 115 at hard, and a little beyond either */
+static int own7(uint32_t k) { return k >= TOP7 && set.hard7[k - TOP7]; }
+static int32_t soft_of(uint32_t k) { const uint32_t row = k >= TOP7; return own7(k) ? set.soft7[k - TOP7] : set.hard[row] ? set.soft[row] : SOFT0[row]; }
+static int32_t hard_of(uint32_t k) { const uint32_t row = k >= TOP7; return own7(k) ? set.hard7[k - TOP7] : set.hard[row] ? set.hard[row] : HARD0[row]; }
+static uint32_t touch_scaled(uint32_t raw, uint32_t k)        /* 12 at soft, 115 at hard, and a little beyond either */
 {
     static const float BEND[4] = {1.0f, 0.65f, 1.0f, 1.5f};
-    const float x = ((float)raw - (float)soft_of(row)) / (float)(hard_of(row) - soft_of(row));
+    const float x = ((float)raw - (float)soft_of(k)) / (float)(hard_of(k) - soft_of(k));
     return (uint32_t)(1.0f + 126.0f * fm_powf(fm_clampf(0.09f + 0.82f * x, 0.0001f, 1.0f), BEND[SET_V(S_TOUCH) & 3]) + 0.5f);
 }
 static uint32_t middle(uint8_t *v, uint32_t n)        /* the median; v is put in order */
@@ -836,7 +845,7 @@ static uint32_t middle(uint8_t *v, uint32_t n)        /* the median; v is put in
         }
     return v[n / 2u];
 }
-static void touch_teach(void)            /* REC on the TOUCH page: 8 soft notes, then 8 hard; REC again leaves it as it was */
+static void touch_teach(void)            /* REC on the TOUCH page; REC again leaves it as it was */
 {
     if (teach.on) {
         teach.on = 0;
@@ -847,48 +856,66 @@ static void touch_teach(void)            /* REC on the TOUCH page: 8 soft notes,
         param(S(S_TOUCH), 2);
     memset(&teach, 0, sizeof teach);
     teach.on = 1;
-    app_say("PLAY SOFTLY", "8 NOTES, ONE BY ONE");
+    app_say("PLAY SOFTLY", "THE LOWER KEYS, OR THE TOP 7");
 }
 static void teach_done(void)
 {
-    uint32_t row, ok = 0;
+    const uint32_t top = teach.top, n = top ? 7u : TEACH_N;
+    uint32_t i, a, b, ok = 0;
     teach.on = 0;
-    for (row = 0; row < 2u; row++) {     /* a row is learned if it had 3 of each */
-        const uint32_t ns = teach.last >> (row ? 4 : 0) & 15u, nh = teach.n[row];
-        uint32_t a, b;
-        if (ns < 3u || nh < 3u)
-            continue;
-        a = middle(teach.v[0][row], ns), b = middle(teach.v[1][row], nh);
-        if (b < a + TEACH_GAP)
-            continue;
-        set.soft[row] = (uint8_t)a, set.hard[row] = (uint8_t)b, ok = 1;
+    if (top)
+        for (i = 0; i < 7u; i++) {
+            const int fair = teach.v[1][i] >= teach.v[0][i] + TEACH_GAP;      /* (else that key goes with the rest) */
+            ok += (uint32_t)fair;
+            teach.c[i] = (uint8_t)fair;
+        }
+    a = 0, b = 0;
+    if (!top || ok >= 4u) {
+        if (top)
+            for (i = 0; i < 7u; i++)
+                set.soft7[i] = teach.c[i] ? teach.v[0][i] : 0, set.hard7[i] = teach.c[i] ? teach.v[1][i] : 0;
+        a = middle(teach.v[0], n), b = middle(teach.v[1], n);
     }
+    ok = b >= a + TEACH_GAP;
     if (ok)
-        save_ask(OBJ_SETTINGS);
-    app_say(ok ? "LEARNED" : "TOO ALIKE", ok ? "YOUR SOFT AND HARD" : "REC: TRY AGAIN");
+        set.soft[top] = (uint8_t)a, set.hard[top] = (uint8_t)b, save_ask(OBJ_SETTINGS);
+    app_say(ok ? "LEARNED" : "TOO ALIKE", !ok ? "REC: TRY AGAIN" : top ? "EACH OF THE TOP 7" : "THE LOWER KEYS");
+}
+static void teach_note(uint32_t k, uint32_t raw)
+{
+    const uint32_t top = k >= TOP7, hard = teach.on - 1u, i = k - TOP7;
+    if (teach.on == 1u && !teach.n)
+        teach.top = (uint8_t)top;
+    if (top != teach.top)
+        return;                          /* (the other keys only sound) */
+    if (!top) {
+        teach.v[hard][teach.n++] = (uint8_t)raw;
+    } else if (teach.c[i] < 2u) {
+        const uint32_t was = teach.v[hard][i];
+        teach.v[hard][i] = (uint8_t)(!teach.c[i] ? raw : !hard ? (was + raw + 1u) / 2u : raw > was ? raw : was);
+        teach.c[i]++, teach.n++;
+    }
+    if (teach.n < (top ? 14u : TEACH_N))
+        return;
+    if (hard) {
+        teach_done();
+        return;
+    }
+    teach.n = 0, memset(teach.c, 0, sizeof teach.c), teach.on = 2;
+    app_say("NOW PLAY HARD", top ? "THE SAME 7, TWICE EACH" : "THE SAME 8 NOTES");
 }
 static uint32_t key_vel(uint32_t k)      /* key k has just gone down */
 {
-    const uint32_t row = !touch_sensed(k), raw = row ? touch_vel_contact(k) : touch_vel(k);
+    const uint32_t raw = k >= TOP7 ? touch_vel_contact(k) : touch_vel(k);
     uint32_t v;
     if (!touch_is_on() || !raw)
         return 100u;                     /* off, or this press gave no reading */
-    v = touch_scaled(raw, row);
-    teach.raw = (uint8_t)raw, teach.row = (uint8_t)row, ui.vel = (uint8_t)v, ui.redraw = 1;
+    v = touch_scaled(raw, k);
+    teach.raw = (uint8_t)raw, teach.key = (uint8_t)k, ui.vel = (uint8_t)v, ui.redraw = 1;
     if (ui.page != PG_TOUCH)
         teach.on = 0;                    /* (gone elsewhere: as it was) */
-    if (teach.on) {
-        const uint32_t hard = teach.on - 1u;
-        teach.v[hard][row][teach.n[row]++] = (uint8_t)raw;
-        if (teach.n[0] + teach.n[1] == TEACH_N) {
-            if (hard) {
-                teach_done();
-            } else {
-                teach.last = (uint8_t)(teach.n[0] | teach.n[1] << 4), teach.n[0] = teach.n[1] = 0, teach.on = 2;
-                app_say("NOW PLAY HARD", "THE SAME 8 NOTES");
-            }
-        }
-    }
+    if (teach.on)
+        teach_note(k, raw);
     return v;
 }
 static uint32_t keys_now(void)           /* the keys, however they are read. TOUCH changes hands only with none down */
@@ -1012,6 +1039,10 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "velocity")) *got = ui.vel;
     else if (!strcmp(what, "soft")) *got = soft_of(0);
     else if (!strcmp(what, "hard")) *got = hard_of(0);
+    else if (!strcmp(what, "soft_g")) *got = soft_of(26);
+    else if (!strcmp(what, "hard_g")) *got = hard_of(26);
+    else if (!strcmp(what, "hard_f")) *got = hard_of(24);
+    else if (!strcmp(what, "taught7")) *got = set.hard7[6] != 0;
     else if (!strcmp(what, "taught")) *got = set.hard[0] != 0;
     else if (!strcmp(what, "touch")) *got = touch_is_on();
     else if (!strcmp(what, "writes")) *got = (int)sv.done;
