@@ -15,6 +15,8 @@
 .bar a:hover { background: var(--board-hi); }
 .bar a[aria-current] { box-shadow: inset 0 -3px 0 var(--gold); border-radius: 0; }
 .bar .mark { font: 700 26px/1 "Barlow Semi Condensed", system-ui, sans-serif; margin-left: -10px; }
+.bar .mark small { font: 600 15px/1 Barlow, system-ui, sans-serif; color: var(--print-soft); margin-left: 12px; }
+@media (max-width: 480px) { .bar .mark small { display: block; margin: 5px 0 0; font-size: 13px; } }
 .bar :focus-visible, .board :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 /* the edge connector: gold contacts, with the slot that makes a card fit only one way round */
 .edge { position: relative; height: 20px; background: repeating-linear-gradient(90deg, transparent 0 7px, var(--gold) 7px 21px) 0 4px / auto 16px repeat-x var(--board); }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2-beta
+
+- **The name is explained:** Æ, or AE, is short for Analog Emulator. The pages, the README and the guide say so.
+
 ## 0.11.1-beta
 
 - **TUNE's numbers below 0** were written wrongly on the screen (-50 as X46). The tuning itself was right. The assistant's

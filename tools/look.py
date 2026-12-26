@@ -22,7 +22,7 @@ def bar(here, alone=False):
     """the bar for one page. alone: the page also goes out by itself (the installer), so its links go to the web"""
     links = "".join(f'<a href="{HOME + k + "/" if alone and k != here else name}"{" aria-current=page" if k == here else ""}>{label}</a>'
                     for k, (label, name) in PAGES.items())
-    return (f'<header class="bar"><div><a class="mark" href="{HOME}" aria-label="AE FM1, the front page">Æ FM1</a>'
+    return (f'<header class="bar"><div><a class="mark" href="{HOME}" aria-label="AE FM1, the front page">Æ FM1<small>Analog Emulator</small></a>'
             f'<nav class="links" aria-label="AE FM1">{links}</nav></div></header><div class="edge" aria-hidden="true"></div>')
 
 

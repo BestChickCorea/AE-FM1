@@ -3,7 +3,7 @@
 <!-- The front page on the web. tools/make_site.py fills in the version, and the look (web/board.css) -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Æ FM1: old analog quirks, each on a knob</title>
-<meta name="description" content="A six-voice synth for the M-VAVE FM-1 that turns the quirks of old analog synths into knobs. Play it in your browser, or install it over USB.">
+<meta name="description" content="Æ is short for Analog Emulator: a six-voice synth for the M-VAVE FM-1 that turns the quirks of old analog synths into knobs. Play it in your browser, or install it over USB.">
 <meta property="og:title" content="Æ FM1"><meta property="og:description" content="Worn parts, a weak supply, bruised transistors and crowded voices: the quirks of old analog synths, each on a knob.">
 <link rel="icon" href="img/screen-home.png">
 <style>
@@ -25,6 +25,7 @@ img { display: block; max-width: 100%; height: auto; image-rendering: pixelated;
 .board a { color: var(--gold); }
 .hero { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 32px 48px; align-items: center; }
 .lede { font: 700 clamp(25px, 2.7vw, 33px)/1.18 "Barlow Semi Condensed", system-ui, sans-serif; margin: 18px 0 14px; text-wrap: balance; }
+.short { font: 600 20px/1.3 Barlow, system-ui, sans-serif; color: var(--print); margin: 12px 0 0; } .short b { color: var(--gold); }
 .board .small { color: var(--print-soft); font-size: 16px; margin: 0; }
 .go { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 18px; }
 .go a { padding: 13px 16px; border-radius: 4px; font-weight: 600; line-height: 1.2; text-decoration: none; border: 2px solid var(--print); color: var(--print); }
@@ -65,6 +66,7 @@ footer { margin: 44px 0 40px; color: var(--soft); font-size: 15px; } footer p { 
 <div class="board"><div class="in hero">
 <div>
 <h1 aria-label="AE FM1">Æ FM1</h1>
+<p class="short"><b>A</b>nalog <b>E</b>mulator</p>
 <p class="lede">Old analog synths drift, sag, bend and leak. Here, every one of those quirks is a knob.</p>
 <p>A six-voice synth for the M-VAVE FM-1. Turn a quirk up until it's falling apart, or all the way down until it's gone.</p>
 <div class="go"><a href="emu/">Play it in your browser</a><a href="install/">Install it</a><a href="manual/">Read the guide</a></div>

@@ -1,5 +1,7 @@
 <h1 align="center">Æ FM1</h1>
 
+<p align="center">Æ is short for <b>A</b>nalog <b>E</b>mulator</p>
+
 <p align="center"><b>Old analog synths drift, sag, bend and leak. Here, every one of those quirks is a knob.</b><br>
 A six-voice synth for the M-VAVE FM-1. Turn a quirk up until it's falling apart, or down until it's gone.</p>
 

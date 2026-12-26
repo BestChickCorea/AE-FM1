@@ -1,13 +1,13 @@
 <!-- What this release has, what was tried on a real FM-1 and with which build, and what was not. The release workflow
 publishes it from the heading on, and refuses a heading that is not the version. Update it before each release. -->
-# AE FM1 0.11.1-beta
+# AE FM1 0.11.2-beta
 
-A small fix to the first release: **TUNE's numbers below 0** were written wrongly on the screen. The tuning itself was right. The web page, emulator, installer and guide
-also have a look of their own now.
+The pages now say what the name means: **Æ is short for Analog Emulator.** The synth itself is the same as in 0.11.1-beta, which fixed
+TUNE's numbers below 0 and gave the web pages a look of their own.
 
 ### About Æ FM1
 
-**Old analog synths drift, sag, bend and leak. Here, every one of those quirks is a knob.** Æ FM1 turns the M-VAVE FM-1 into a
+**Old analog synths drift, sag, bend and leak. Here, every one of those quirks is a knob.** Æ is short for Analog Emulator. It turns the M-VAVE FM-1 into a
 six-voice synth where you turn each quirk up until it's falling apart, or down until it's gone.
 
 **[Play it in your browser](https://bestchickcorea.github.io/AE-FM1/emu/)** ·
@@ -40,10 +40,10 @@ if nothing has to go wrong any more, what went wrong becomes something to play. 
 
 | File | What |
 | --- | --- |
-| `AE-FM1-0.11.1-beta-Installer.html` | The installer as one page, to keep. Open it in Chrome or Edge |
-| `AE-FM1-0.11.1-beta.zip` | Everything: installer, emulator, guide, assistant, firmware and licences |
+| `AE-FM1-0.11.2-beta-Installer.html` | The installer as one page, to keep. Open it in Chrome or Edge |
+| `AE-FM1-0.11.2-beta.zip` | Everything: installer, emulator, guide, assistant, firmware and licences |
 | `AE-FM1.mcpb` | For Claude. Double-click it with the Claude desktop app installed |
-| `ae-fm1-0.11.1-beta.fwsc` | The firmware by itself |
+| `ae-fm1-0.11.2-beta.fwsc` | The firmware by itself |
 
 ### Tested on an FM-1
 
