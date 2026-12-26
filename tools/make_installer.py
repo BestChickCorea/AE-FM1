@@ -7,6 +7,7 @@ import base64
 import datetime
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -98,7 +99,7 @@ def with_backup(html, bak):
                '  <p class="small">If the FM-1 runs &AElig; FM1 0.7 or later, back up your sounds, settings and patterns here, and '
                'restore them after. From any other firmware, or an earlier &AElig; FM1, copy the whole FM-1 with <a href="' + FLASHER + '" '
                'target="_blank" rel="noopener">M-Flasher</a> instead: saving in &AElig; FM1 overwrites what others saved. '
-               '<strong>This is a development build.</strong> Earlier ones have run on one FM-1 so far, briefly.</p>\n' + body + '</section>\n  <h2>Install</h2>\n')
+               '<strong>This is a beta.</strong> It has been tried on one FM-1 only.</p>\n' + body + '</section>\n  <h2>Install</h2>\n')
     # the installer's "Back up first" box becomes the section; the confirm dialog's link goes to it
     a = html.index('<p class="backup">')
     b = html.index("</p>", a) + 4
@@ -119,7 +120,8 @@ raw = pkg.read_bytes()
 product = ms.product_of(raw)
 if not product.startswith(conf["id_prefix"]) or b"FELUCCA-LOADER-1" not in raw:
     raise SystemExit(f"{pkg}: not Æ FM1, or no update loader in it ({product})")
-version = re.search(r'#define APP_VERSION "([^"]+)"', (ROOT / "app/app.h").read_text()).group(1)
+release = os.environ.get("AE_VERSION")      # ./build.sh --release
+version = release or re.search(r'#define APP_VERSION "([^"]+)"', (ROOT / "app/app.h").read_text()).group(1)
 boot = BASE / "web/m-bootloader" / f"fm1-uboot-{ms.MBOOT_VERSION}.fwsc"
 pkg_name, boot_name = f"embedded/ae-fm1-{version}.fwsc", f"embedded/m-bootloader-{ms.MBOOT_VERSION}.fwsc"
 html = (BASE / "web/installer.html").read_text(encoding="utf-8")
@@ -134,7 +136,7 @@ for k, v in (("RES", f"{NAME}'s data"), ("RES_JA", f"{NAME} のデータ"), ("NA
 for mark, v in (("/*LIB*/", lib), ("/*META*/", meta), ("/*APP*/", "null")):
     html = one(html, mark, v)
 sha = hashlib.sha256(raw).hexdigest()
-html = one(html, f"<h1>Install {NAME}</h1>", f'<h1>Install {NAME}</h1>\n  <p><strong>{NAME} {version}, a development build.</strong> Built '
+html = one(html, f"<h1>Install {NAME}</h1>", f'<h1>Install {NAME}</h1>\n  <p><strong>{NAME} {version}{"" if release else ", a development build"}.</strong> Built '
            f'{datetime.date.today():%-d %B %Y}. Identity {product}, SHA-256 <code>{sha[:16]}</code>.</p>')
 html = one(html, '<p><a href="../" data-t="manual">', '<p hidden><a href="#" data-t="manual">')
 html = one(html, "<head>", "<head>\n" + embed_fetch({pkg_name: raw, boot_name: boot.read_bytes()}))

@@ -4,12 +4,13 @@
 import { createRequire } from 'module';
 import path from 'path';
 const require = createRequire(process.env.PLAYWRIGHT_FROM || import.meta.url);
-const { chromium } = require('playwright');
+const need = require;
+const { chromium } = (() => { try { return need('playwright'); } catch { return need('playwright-core'); } })();
 const page_ = 'file://' + path.resolve(new URL('..', import.meta.url).pathname, 'site/AE FM1 Emulator.html').replace(/ /g, '%20');
 const shots = process.argv[2];
 let bad = 0;
 const check = (ok, what) => { console.log(ok ? '  ok  ' : 'FAIL  ', what); if (!ok) bad++; };
-const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--autoplay-policy=no-user-gesture-required', '--no-sandbox'] });
 for (const [name, vp, touch] of [['desktop', { width: 1280, height: 900 }, false], ['phone', { width: 390, height: 844 }, true]]) {
   const c = await b.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1, colorScheme: touch ? 'dark' : 'light' });
   const p = await c.newPage(), errs = [];

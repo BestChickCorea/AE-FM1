@@ -1,7 +1,7 @@
 # AE FM1 build settings (base/tools/build.py)
 name = "AE-FM1"
 id_prefix = "FM-1_319"         # package identity: dev builds FM-1_31900 (319 dB, Mark Barton's figure). Not in the fm1-dev
-                               # wiki's list on 25 Dec 2026; check again before a release
+                               # wiki's list on 25 Dec 2026
 usb_manufacturer = "AE FM1"
 usb_product = "AE FM1"
 toolchain = "open"             # Julius Vitkauskas's pi32v2-llvm, never JieLi's compiler
@@ -23,3 +23,7 @@ credits = ""
 author = "BestChickCorea"
 description = "Æ FM1 turns the M-VAVE FM-1 into a six-voice subtractive synth with the faults of a real circuit board: worn parts, a weak supply, bruised transistors, and voices that disturb the ones beside them. Inspired by Mark Barton's article on digital and analog synthesis."
 tags = ["synth"]
+title = "Æ FM1"                # for people; AE FM1 over USB
+site = "https://bestchickcorea.github.io/AE-FM1/"
+install = "https://bestchickcorea.github.io/AE-FM1/install/"
+screenshot = "docs/img/screen-home.png"

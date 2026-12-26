@@ -1,0 +1,250 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Æ FM1 Guide</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#ffffff, #0a1130); --ink: light-dark(#101a45, #f3f5ff); --soft: light-dark(#4d5680, #b4bde6); --line: light-dark(#c9cfe8, #2c3768); --copper: light-dark(#a3480c, #ff9d4d); --fill: light-dark(#eef1fb, #141d47); }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 Barlow, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 32px max(4vw, 16px) 64px; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px; }
+nav { position: sticky; top: 16px; align-self: start; font-size: 15px; max-height: calc(100vh - 32px); overflow-y: auto; }
+nav ol { list-style: none; margin: 0; padding: 0; }
+nav a { display: block; padding: 4px 0; color: var(--soft); text-decoration: none; }
+nav a:hover { color: var(--copper); }
+@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; } nav { position: static; max-height: none; } nav ol { columns: 2; } }
+h1 { font-size: 40px; line-height: 1.1; margin: 0 0 8px; letter-spacing: -.02em; }
+h2 { font-size: 26px; line-height: 1.2; margin: 52px 0 10px; padding-top: 20px; border-top: 1px solid var(--line); }
+h3 { font-size: 19px; margin: 28px 0 6px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 12px; }
+ul, ol { padding-left: 22px; }
+.lede { font-size: 20px; color: var(--soft); }
+a { color: var(--copper); }
+:focus-visible { outline: 3px solid var(--copper); outline-offset: 2px; }
+.note { background: var(--fill); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin: 18px 0; }
+.note p:last-child { margin: 0; }
+.scroll { overflow-x: auto; margin: 12px 0 18px; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.45; }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+th { color: var(--soft); font-weight: 600; }
+kbd { font-family: inherit; font-size: .92em; font-weight: 600; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; background: var(--fill); white-space: nowrap; }
+figure { margin: 18px 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: center; }
+figure img { width: 240px; height: 240px; image-rendering: pixelated; border-radius: 10px; }
+figcaption { color: var(--soft); }
+@media (max-width: 560px) { figure { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
+details { margin: 12px 0; }
+summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--soft); font-size: 15px; }
+@media print { nav { display: none; } .wrap { display: block; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Contents"><ol>
+<li><a href="#start">Quick start</a></li>
+<li><a href="#faults">The four faults</a></li>
+<li><a href="#board">The board</a></li>
+<li><a href="#drift">Drift, tuning, parts</a></li>
+<li><a href="#warm">Warming up</a></li>
+<li><a href="#panel">The panel</a></li>
+<li><a href="#sound">Shaping a sound</a></li>
+<li><a href="#sounds">The sounds</a></li>
+<li><a href="#patterns">It plays by itself</a></li>
+<li><a href="#touch">Playing harder</a></li>
+<li><a href="#midi">MIDI</a></li>
+<li><a href="#save">Saving and naming</a></li>
+<li><a href="#ease">Easier to see and hear</a></li>
+<li><a href="#claude">With Claude</a></li>
+<li><a href="#install">Back up and install</a></li>
+<li><a href="#help">If something is wrong</a></li>
+<li><a href="#every">Every control</a></li>
+</ol></nav>
+<main>
+<h1 aria-label="AE FM1">Æ FM1</h1>
+<p class="lede">A six-voice synth for the M-VAVE FM-1 that has the faults of a real circuit board, and lets you turn them up. This guide is for version {{VERSION}}.</p>
+<div class="note"><p><b>This is a beta.</b> It has been tried on one FM-1. You can play the whole thing in your browser first, in the <a href="AE FM1 Emulator.html">emulator</a>. It is unofficial: not made or endorsed by M-VAVE.</p></div>
+
+<h2 id="start">Quick start</h2>
+<ol>
+<li>Turn <kbd>SELECT</kbd> to <b>F01 Factory Mint</b> and hold a chord. Nothing is wrong with it.</li>
+<li>Turn <kbd>SELECT</kbd> to <b>F02 Thrift Pad</b> and hold the same chord. This is the same kind of pad after forty years on a shelf.</li>
+<li>Press <kbd>HOME</kbd>. Turn <b>knob 1, CONDITION</b>, down to 0 and back up. That one knob is most of the difference.</li>
+<li>Press <kbd>ARP</kbd>, then <kbd>PLAY</kbd>. It plays your chord by itself, so both hands are free for the knobs.</li>
+</ol>
+
+<h2 id="faults">The four faults</h2>
+<p>Old synths sound alive because their circuits were never perfect. Here each kind of fault is one knob, on <kbd>HOME</kbd>. At 0 it is gone.</p>
+<figure><img src="img/screen-home.png" width="240" height="240" alt="The Home page: a circuit board with six voices drawn on it, and four knobs"><figcaption>Home shows the board and the four knobs. The parts light up as their voices sound.</figcaption></figure>
+<div class="scroll"><table>
+<tr><th>Knob</th><th>At 0</th><th>Turned up</th><th>Hear it in</th></tr>
+<tr><td><b>CONDITION</b></td><td>Fresh from the factory</td><td>Worn parts. No two voices agree on pitch, filter or timing</td><td>F15 New Or Worn</td></tr>
+<tr><td><b>RAIL</b></td><td>A firm power supply</td><td>A weak one. Big chords pull it down, and everything sags together</td><td>F17 Sagging Chord</td></tr>
+<tr><td><b>BIAS</b></td><td>Clean</td><td>Bruised transistors. They bend the wave, more as you play more</td><td>F18 Sweep The Bias</td></tr>
+<tr><td><b>PROXIMITY</b></td><td>Voices far apart</td><td>Voices crowded together. They warm, leak into and pull on each other</td><td>F19 Leaky Filter</td></tr>
+</table></div>
+<p>The idea comes from Mark Barton's article <a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Why Modern Digital Synthesis Is More Analog Than Analog</a>.</p>
+
+<h2 id="board">The board</h2>
+<figure><img src="img/screen-board.png" width="240" height="240" alt="The Board page: six voices, each an oscillator, a filter and an amplifier, and the power supply at the edge"><figcaption>Circles are oscillators, triangles filters, squares amplifiers. PSU is the power supply, which runs warm.</figcaption></figure>
+<p>Where a part sits decides which neighbors it disturbs. PROXIMITY sets how much. Turn <kbd>PRESETS</kbd> from any page to change the board:</p>
+<ul>
+<li><b>Voice Cards:</b> a board for each voice. They hardly notice each other.</li>
+<li><b>One Big Board:</b> some warmth is shared.</li>
+<li><b>Cramped:</b> every voice colors the next one.</li>
+<li><b>Hot Corner:</b> the voices beside the power supply run warm and go off first.</li>
+</ul>
+<p>In the <a href="AE FM1 Emulator.html">emulator</a> you can drag the parts yourself, and try a blind test to find out whether you really hear it.</p>
+
+<h2 id="drift">Drift, tuning and parts</h2>
+<ul>
+<li><kbd>REC</kbd> <b>tunes the voices.</b> They creep back out of tune over a few minutes.</li>
+<li><kbd>SEL</kbd> + <kbd>REC</kbd> <b>fits new parts.</b> Each voice gets different faults, as if you had bought another unit of the same synth.</li>
+<li><kbd>SEL</kbd> + <kbd>SAVE</kbd> <b>puts the old parts back.</b></li>
+</ul>
+<p>Your parts are your FM-1's own. The same sound on someone else's FM-1 has other faults.</p>
+
+<h2 id="warm">Warming up</h2>
+<p>The FM-1's chip has a temperature sensor. With <b>CHIP HEAT</b> on (<kbd>GLO</kbd>, knob 4) it does what an old synth does: a cold start is out of tune, and it settles as it warms. From cold that takes up to about half an hour. After a short stop it takes less.</p>
+<ul>
+<li><b>The first time,</b> leave it switched on for about 15 minutes. It is learning how warm your FM-1 gets.</li>
+<li>The <b>LOAD</b> page (<kbd>GLO</kbd>, 3 of 8) says where it stands: cold, in tune, or hot, with the minutes left.</li>
+<li>In a cold room it may never quite get there. The page then says <b>TUNE IT</b>, and <kbd>REC</kbd> does.</li>
+<li>It needs some CONDITION. With CONDITION at 0 nothing drifts.</li>
+</ul>
+
+<h2 id="panel">The panel</h2>
+<div class="scroll"><table>
+<tr><th>Control</th><th>What it does</th><th>Holding SEL</th></tr>
+<tr><td><kbd>SELECT</kbd></td><td>The sound: F01 to F34, then your own, U01 to U12</td><td></td></tr>
+<tr><td><kbd>ALGORITHM</kbd></td><td>Which voice a note takes. On ARP's pages: the tempo</td><td></td></tr>
+<tr><td><kbd>PRESETS</kbd></td><td>The board</td><td></td></tr>
+<tr><td><kbd>PLAY</kbd></td><td>Starts and stops the pattern ARP showed last</td><td>Tap in time: the tempo</td></tr>
+<tr><td><kbd>REC</kbd></td><td>Tunes the voices</td><td>Fits new parts</td></tr>
+<tr><td><kbd>SAVE</kbd></td><td>Saves the sound: press, choose, press again</td><td>The old parts back</td></tr>
+<tr><td><kbd>FX</kbd></td><td>Effects</td><td>Compares your edit with the sound as saved</td></tr>
+<tr><td><kbd>SEQ</kbd></td><td>Voices</td><td>Poly, mono, unison</td></tr>
+<tr><td><kbd>GLO</kbd></td><td>Board, supply and settings. Held: large print</td><td>Straight to the settings</td></tr>
+<tr><td><kbd>HOME</kbd></td><td>The four faults</td><td>Silence. Every note and wheel let go</td></tr>
+<tr><td><kbd>OCT−</kbd> <kbd>OCT+</kbd></td><td>Octave. The lit one says which way you have moved</td><td></td></tr>
+</table></div>
+<p>Each of the other buttons opens pages. <b>Press it again for its next page.</b> The dots and a count such as 2/3 show where you are.</p>
+<p><b>With one hand:</b> tap <kbd>SEL</kbd> twice and it stays on until you tap it again.</p>
+<div class="scroll">{{PANEL}}</div>
+
+<h2 id="sound">Shaping a sound</h2>
+<figure><img src="img/screen-filter.png" width="240" height="240" alt="The Filter page with its curve"><figcaption>Two oscillators and a sub go into a filter, then an amplifier, then chorus, delay and reverb.</figcaption></figure>
+<ul>
+<li><b>Waves slide into each other.</b> WAVE 1 and WAVE 2 go from sine through triangle and saw to pulse, and everything between is usable.</li>
+<li><b>Turn a knob</b> and the screen shows its value and what each end means. Turn it quickly to go further.</li>
+<li><b>EDITED</b> means the sound has changed since it was saved. <kbd>SEL</kbd> + <kbd>FX</kbd> switches between the saved one and yours.</li>
+<li><b>If you turn SELECT away,</b> your last edit waits at its sound until you come back or switch off. Only one can wait, so save the ones you like.</li>
+</ul>
+
+<h2 id="sounds">The sounds</h2>
+<h3>To play</h3>
+<div class="scroll">{{SOUNDS_PLAY}}</div>
+<h3>One quirk each</h3>
+<p>These show one analog fault at a time, and say what to turn to hear it go.</p>
+<div class="scroll">{{SOUNDS_QUIRKS}}</div>
+<h3>After familiar synths</h3>
+<p>Set by ear and by what is known of the circuits. None was measured against the real instrument.</p>
+<div class="scroll">{{SOUNDS_FAMILIAR}}</div>
+
+<h2 id="patterns">It plays by itself</h2>
+<figure><img src="img/screen-euclid.png" width="240" height="240" alt="The Euclid page: hits spread round eight steps"><figcaption>Press <kbd>ARP</kbd> for the next pattern. The one on the screen is the one <kbd>PLAY</kbd> starts.</figcaption></figure>
+<ul>
+<li><b>Arpeggio:</b> your chord, a note at a time. GATE over 100% makes the notes overlap.</li>
+<li><b>Chords:</b> a progression by itself. Press a key to change the key.</li>
+<li><b>Euclid:</b> hits spread as evenly as they go.</li>
+<li><b>Turing:</b> a melody that loops and slowly changes. CHANGE at 0 locks it.</li>
+<li><b>Hold:</b> keeps your last chord sounding.</li>
+</ul>
+<p>It remembers your chord after you let go. <kbd>ALGORITHM</kbd> is the tempo on these pages, or hold <kbd>SEL</kbd> and tap <kbd>PLAY</kbd> in time.</p>
+
+<h2 id="touch">Playing harder</h2>
+<figure><img src="img/screen-touch.png" width="240" height="240" alt="The Touch page: how hard the last key was pressed, on a bar"><figcaption>With <b>TOUCH</b> on (<kbd>GLO</kbd>, 6 of 8), a harder press is louder and brighter.</figcaption></figure>
+<p>It works best once it knows your hands:</p>
+<ol>
+<li>On the Touch page, press <kbd>REC</kbd>.</li>
+<li>On the lower 20 keys, play 8 soft notes, then the same 8 hard.</li>
+<li>Press <kbd>REC</kbd> again and start on one of the top 7 keys. Play each of those twice softly, then twice hard. The FM-1 reads those keys another way, so they learn separately.</li>
+</ol>
+<p>LIGHT gets loud sooner, FIRM later. The top 7 keys can only tell a few steps apart, so they are coarser. OFF plays every note the same.</p>
+
+<h2 id="midi">MIDI</h2>
+<figure><img src="img/screen-midi.png" width="240" height="240" alt="The MIDI page: the clock's tempo, the bend, the wheel and the pedal"><figcaption>The MIDI page (<kbd>GLO</kbd>, 7 of 8) shows what is coming in.</figcaption></figure>
+<p>Plug the FM-1 into a computer by USB and it is a MIDI instrument called AE FM1.</p>
+<ul>
+<li><b>Pitch bend,</b> up to 24 semitones each way.</li>
+<li><b>Mod wheel:</b> VIBRATO, BRIGHT (opens the filter) or LFO (brings in the sound's own).</li>
+<li><b>Sustain pedal.</b> It holds what you play on the FM-1's own keys too.</li>
+<li><b>Clock.</b> FOLLOW: a pattern that is playing keeps your DAW's tempo, and stops and starts with it. START: your DAW's play button starts the pattern too. OWN: it keeps its own time.</li>
+</ul>
+
+<h2 id="save">Saving and naming</h2>
+<figure><img src="img/screen-save.png" width="240" height="240" alt="The save screen: a box for each letter of the name"><figcaption>There is room for 12 sounds of your own.</figcaption></figure>
+<ol>
+<li>Press <kbd>SAVE</kbd>. Turn <kbd>SELECT</kbd> to choose where.</li>
+<li>Name it. Knob 1 is the place and knob 2 the letter. Or turn <b>knob 4</b> and type on the keys: A to Z from the left, then space. <kbd>OCT−</kbd> takes one back.</li>
+<li>Press <kbd>SAVE</kbd> again to keep it, or <kbd>HOME</kbd> to leave.</li>
+</ol>
+<p><b>Wait for SAVED before you switch off.</b> Writing would click, so it waits until the sound has died away.</p>
+
+<h2 id="ease">Easier to see and hear</h2>
+<figure><img src="img/screen-large.png" width="240" height="240" alt="Large print: a page in big letters"><figcaption>Hold <kbd>GLO</kbd> for large print, or keep it on in the settings.</figcaption></figure>
+<ul>
+<li><b>Eight color themes.</b> HIGH DARK and PAPER are the clearest.</li>
+<li><b>Low motion:</b> pictures change four times a second, and nothing runs along.</li>
+<li><b>Sound cues:</b> quiet tones for a knob's middle and ends. ALL adds pages and saves. On pages, the second note climbs as you go deeper.</li>
+<li><b>Ear comfort:</b> softer highs, lower peaks, and a filter that can't whistle by itself.</li>
+<li><b>Ear break:</b> a reminder to rest your ears after 20, 30 or 45 minutes of playing.</li>
+<li><b>Screen reader:</b> the FM-1 sends its screen as text to <a href="https://github.com/charlesvestal/fm1-reader">fm1-reader</a>.</li>
+</ul>
+<p>They are all under <kbd>GLO</kbd>. Low motion, cues, comfort and breaks are off until you turn them on.</p>
+
+<h2 id="claude">With Claude</h2>
+<p><a href="AE-FM1.mcpb">AE-FM1.mcpb</a> lets the Claude desktop app work your FM-1 over USB. Double-click it with the app installed, plug in the FM-1, and ask.</p>
+<ul>
+<li>“What does this sound do?” It reads the settings and explains them. It can't hear the FM-1.</li>
+<li>“Make it more worn, but keep it in tune.” It turns the controls.</li>
+<li>“Check that everything works.” It tries every page, control, sound and pattern, and lists anything wrong.</li>
+</ul>
+<p>It saves a sound only when you ask.</p>
+
+<h2 id="install">Back up and install</h2>
+<div class="note"><p><b>Back up first.</b> Installing replaces the firmware on your FM-1, and Æ FM1 saves its sounds where other firmwares save theirs.</p></div>
+<ol>
+<li><b>Coming from another firmware:</b> copy the whole FM-1 with <a href="https://github.com/jvitkauskas/m-flasher">M-Flasher</a>. That copy can bring everything back.</li>
+<li>Open the <a href="AE FM1 Installer.html">installer</a> in Chrome or Edge on a computer.</li>
+<li>Plug in the FM-1 by USB, press <b>Connect</b>, then <b>Install</b>. It takes a few minutes. Don't unplug it.</li>
+</ol>
+<p>From one Æ FM1 to a newer one, your sounds, settings and patterns stay. The installer can back those up by itself. Going back to an <i>older</i> one keeps your sounds, but its settings start afresh.</p>
+
+<h2 id="help">If something is wrong</h2>
+<div class="scroll"><table>
+<tr><th>What happens</th><th>What to do</th></tr>
+<tr><td>A note hangs, or the pitch stays bent</td><td><kbd>SEL</kbd> + <kbd>HOME</kbd> lets everything go</td></tr>
+<tr><td>Notes don't seem to sound together</td><td><kbd>SEL</kbd> + <kbd>SEQ</kbd> until it says POLY</td></tr>
+<tr><td>Keys play the arpeggio, not notes</td><td>A pattern is running. Press <kbd>PLAY</kbd></td></tr>
+<tr><td>It sounds out of tune</td><td>That may be the point. <kbd>REC</kbd> tunes it, and CONDITION at 0 keeps it there</td></tr>
+<tr><td>It drifts flat after REC</td><td>CHIP HEAT is on and it was tuned while cold. Press <kbd>REC</kbd> again once it is warm</td></tr>
+<tr><td>Soft notes can hardly be heard</td><td>Teach TOUCH again with a lighter hand, or set it to LIGHT</td></tr>
+<tr><td>The screen has wrong colors or noise</td><td>In the settings (<kbd>GLO</kbd>, 5 of 8) set SCREEN to SAFE</td></tr>
+<tr><td>The computer's clock is ignored</td><td>On the MIDI page, set CLOCK to FOLLOW</td></tr>
+</table></div>
+<p>Found a bug? Please <a href="https://github.com/BestChickCorea/AE-FM1/issues">tell me on GitHub</a>, with the version and what you pressed.</p>
+
+<h2 id="every">Every control</h2>
+<details><summary>All {{NCONTROLS}} controls, with where to find them</summary>
+<div class="scroll">{{CONTROLS}}</div>
+</details>
+
+<footer><p>Æ FM1 is by BestChickCorea, inspired by Mark Barton. MPL-2.0. <a href="https://github.com/BestChickCorea/AE-FM1">Source on GitHub</a>. Built on <a href="https://github.com/charlesvestal/fm1-base">fm1-base</a> by Charles Vestal and felucca-bsp. In code and file names it is written AE FM1.</p></footer>
+</main>
+</div>
+</body>
+</html>

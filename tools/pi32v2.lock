@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+# The compiler AE FM1 is built with: Julius Vitkauskas's pi32v2-llvm, pinned by release and SHA-256 (from the release's own
+# SHA256SUMS). tools/setup_open_tc.sh reads this and refuses a package whose hash differs. To move it: record the new hash
+# here, build, run the tests, and try the build on an FM-1 before releasing.
+#
+# version            platform    sha256
+pi32v2-23.1.8-5      linux-x64   2263abc2e20d76c1050af14a5896f8b7d9e23c957fc85d4b1e3156a434d41567

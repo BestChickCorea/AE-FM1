@@ -1,13 +1,16 @@
 {
   "schema": 1,
   "id": "ae-fm1",
-  "name": "AE FM1",
+  "name": "Æ FM1",
   "author": "BestChickCorea",
   "license": "MPL-2.0",
   "tagline": "an analog-behaving synth with a circuit board you can crowd",
   "description": "Æ FM1 turns the M-VAVE FM-1 into a six-voice subtractive synth with the faults of a real circuit board: worn parts, a weak supply, bruised transistors, and voices that disturb the ones beside them. Inspired by Mark Barton's article on digital and analog synthesis.",
   "tags": ["synth"],
+  "install": "https://bestchickcorea.github.io/AE-FM1/install/",
+  "site": "https://bestchickcorea.github.io/AE-FM1/",
   "source": "https://github.com/BestChickCorea/AE-FM1",
+  "screenshot": "docs/img/screen-home.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],

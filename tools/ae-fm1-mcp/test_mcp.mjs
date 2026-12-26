@@ -77,6 +77,22 @@ check(progress > 0, 'progress is told during a long check');
 await tool('fm1_status', {}, /F02 THRIFT PAD[^]*Octave \+1[^]*stopped: TURING at 90 BPM/);
 await tool('list_parameters', { search: 'cutoff' }, /filter\.cutoff \(CUTOFF\): 33 now/);
 
+/* a check longer than a call may take: it goes on by itself, nothing else gets in, and stopping the program puts the sound back */
+{
+  const q = spawn(process.execPath, [here + 'server.mjs', '--sim', wasm], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, AE_PATIENCE: '20' } }), got = new Map(); let k = 0, err = '';
+  createInterface({ input: q.stdout }).on('line', s => { const m = JSON.parse(s); got.get(m.id)?.(m.result?.content?.[0].text ?? ''); }); q.stderr.on('data', d => { err += d; });
+  const ask = name => new Promise(r => { got.set(++k, r); q.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: k, method: 'tools/call', params: { name, arguments: {} } }) + '\n'); });
+  let t = await ask('check_pages'), waits = 0;
+  check(/^Still running/.test(t), `a long check says so: ${t}`);
+  check(/check_pages is still running/.test(await ask('silence')), 'nothing else gets in meanwhile');
+  while (/^Still running/.test(t) && waits++ < 4000) t = await ask('check_pages');
+  check(/34 pages[^]*No problems\.$/.test(t), `and gives its result in the end: ${t}`);
+  check(/THRIFT PAD/.test(await ask('fm1_status')), 'then the rest works again');
+  await ask('check_sounds');
+  const over = new Promise(r => q.on('exit', r)); q.kill('SIGTERM'); await over;
+  check(/put the sound back/.test(err), `stopped in a check, it puts the sound back: ${err}`);
+}
+
 const missing = tools.map(t => t.name).filter(n => !used.has(n));
 check(!missing.length, `not tested: ${missing.join(', ')}`);
 p.stdin.end();

@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- The front page on the web. tools/make_site.py fills in the version -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Æ FM1: a synth with a circuit board you can crowd</title>
+<meta name="description" content="A six-voice synth for the M-VAVE FM-1 with the faults of a real circuit board. Play it in your browser, or install it over USB.">
+<meta property="og:title" content="Æ FM1"><meta property="og:description" content="Worn parts, a weak supply, bruised transistors, and voices that disturb their neighbors. For the M-VAVE FM-1, or your browser.">
+<link rel="icon" href="img/screen-home.png">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#ffffff, #0a1130); --ink: light-dark(#101a45, #f3f5ff); --soft: light-dark(#4d5680, #b4bde6); --line: light-dark(#c9cfe8, #2c3768); --copper: light-dark(#a3480c, #ff9d4d); --fill: light-dark(#eef1fb, #141d47); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.6 Barlow, system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 56px 20px 64px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 56px; align-items: center; }
+h1 { font-size: 64px; line-height: 1; letter-spacing: -.03em; margin: 0 0 16px; }
+h2 { font-size: 28px; line-height: 1.2; letter-spacing: -.01em; margin: 64px 0 12px; }
+h3 { font-size: 19px; margin: 0 0 4px; }
+p { margin: 0 0 14px; max-width: 60ch; }
+.lede { font-size: 23px; line-height: 1.4; }
+.soft { color: var(--soft); font-size: 16px; }
+a { color: var(--copper); }
+:focus-visible { outline: 3px solid var(--copper); outline-offset: 3px; }
+.go { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 16px; }
+.go a { padding: 12px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; border: 2px solid var(--copper); }
+.go a.first { background: var(--copper); color: light-dark(#fff, #0a1130); }
+img { display: block; max-width: 100%; height: auto; border-radius: 12px; image-rendering: pixelated; }
+.faults { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 24px 32px; margin-top: 20px; }
+.faults p { color: var(--soft); font-size: 17px; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 28px 24px; margin-top: 24px; }
+figure { margin: 0; }
+figcaption { font-size: 16px; color: var(--soft); margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+td { border-top: 1px solid var(--line); padding: 12px 16px 12px 0; vertical-align: top; }
+td:first-child { font-weight: 600; min-width: 130px; }
+.note { border: 1px solid var(--line); background: var(--fill); border-radius: 10px; padding: 16px 20px; margin-top: 40px; }
+.note p { margin: 0; }
+footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--soft); font-size: 15px; }
+@media (max-width: 760px) { main { padding-top: 32px; } .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; } h1 { font-size: 52px; } }
+</style></head><body><main>
+<div class="hero"><div>
+<h1 aria-label="AE FM1">Æ FM1</h1>
+<p class="lede">A synth for the M-VAVE FM-1 with the faults of a real circuit board. Turn them up, turn them off, or move the parts around.</p>
+<div class="go"><a class="first" href="emu/">Play it in your browser</a><a href="install/">Install it</a><a href="manual/">Read the guide</a></div>
+<p class="soft">Version {{VERSION}}. You don't need an FM-1 to try it: the browser runs the firmware itself, with sound.</p>
+</div><img src="img/screen-home.png" width="300" height="300" alt="The FM-1's screen: a circuit board with six voices on it, and four knobs called Condition, Rail, Bias and Proximity"></div>
+
+<h2>Old synths sound alive because nothing in them was perfect</h2>
+<p>Æ FM1 gives you each kind of fault as a knob. At 0 it is gone.</p>
+<div class="faults">
+<div><h3>Condition</h3><p>From factory fresh to forty years on a shelf. No two voices agree.</p></div>
+<div><h3>Rail</h3><p>A weak power supply. Big chords pull it down, and everything sags together.</p></div>
+<div><h3>Bias</h3><p>Bruised transistors that bend the wave, more as you play more.</p></div>
+<div><h3>Proximity</h3><p>Voices crowded together, warming and leaking into each other.</p></div>
+</div>
+
+<h2>And a synth you can play</h2>
+<div class="shots">
+<figure><img src="img/screen-touch.png" width="240" height="240" alt="The Touch page: how hard the last key was pressed"><figcaption>The keys feel how hard you press, once you have taught it your hands.</figcaption></figure>
+<figure><img src="img/screen-euclid.png" width="240" height="240" alt="A rhythm on the Euclid page"><figcaption>It can play by itself, in time with your DAW, so both hands are free.</figcaption></figure>
+<figure><img src="img/screen-save.png" width="240" height="240" alt="Naming a sound on the save screen"><figcaption>34 sounds built in, and room for 12 of your own, named on the FM-1.</figcaption></figure>
+<figure><img src="img/screen-large.png" width="240" height="240" alt="A page in large print"><figcaption>Large print, eight color themes, sound cues and ear comfort.</figcaption></figure>
+</div>
+<p style="margin-top:28px">It even uses the FM-1's own warmth. With CHIP HEAT on, a cold start is out of tune and settles as the chip warms up.</p>
+
+<h2>Everything here</h2>
+<table>
+<tr><td><a href="emu/">Emulator</a></td><td>The firmware in your browser, with a board whose parts you can drag, and a blind test to find out whether you really hear it</td></tr>
+<tr><td><a href="install/">Installer</a></td><td>Over USB, in Chrome or Edge on a computer</td></tr>
+<tr><td><a href="manual/">Guide</a></td><td>A quick start in four steps, then every page, sound and control</td></tr>
+<tr><td><a href="claude/AE-FM1.mcpb" download>For Claude</a></td><td>Double-click it with the Claude desktop app installed. It explains sounds, turns knobs and tests the FM-1</td></tr>
+<tr><td><a href="firmware/ae-fm1-{{VERSION}}.fwsc" download>Firmware file</a></td><td>The package by itself, for other installers</td></tr>
+<tr><td><a href="{{REPO}}/releases">What changed</a></td><td>Release notes, and what was tested on a real FM-1</td></tr>
+</table>
+
+<div class="note"><p><b>This is a beta.</b> It has been tried on one FM-1. Installing replaces the firmware that is there and can lose what it saved, so <a href="https://github.com/jvitkauskas/m-flasher">copy the whole FM-1 with M-Flasher</a> first.</p></div>
+<footer><p>Inspired by Mark Barton's <a href="https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton">Why Modern Digital Synthesis Is More Analog Than Analog</a>. Unofficial: not made or endorsed by M-VAVE. MPL-2.0. <a href="{{REPO}}">Source on GitHub</a>. Built on fm1-base and felucca-bsp.</p></footer>
+</main></body></html>

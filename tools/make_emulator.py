@@ -4,6 +4,7 @@
 app/build/emu/app.wasm in one file that opens from disk.   tools/make_emulator.py [OUT]"""
 import base64
 import hashlib
+import os
 import re
 import sys
 from pathlib import Path
@@ -11,7 +12,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 wasm = (root / "app/build/emu/app.wasm").read_bytes()
 out = Path(sys.argv[1] if len(sys.argv) > 1 else root / "site/AE FM1 Emulator.html")
-version = re.search(r'#define APP_VERSION "([^"]+)"', (root / "app/app.h").read_text()).group(1)
+version = os.environ.get("AE_VERSION") or re.search(r'#define APP_VERSION "([^"]+)"', (root / "app/app.h").read_text()).group(1)
 page = (root / "web/emulator.html").read_text()
 for mark, val in (("/*PANEL*/", (root / "web/panel.js").read_text()), ("{{WASM_B64}}", base64.b64encode(wasm).decode()),
                   ("{{BUILD}}", f"Firmware {version}, app.wasm {hashlib.sha256(wasm).hexdigest()[:12]}.")):

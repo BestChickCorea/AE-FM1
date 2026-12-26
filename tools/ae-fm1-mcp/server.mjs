@@ -17,7 +17,7 @@ const simAt = process.argv.indexOf('--sim');
 /* ---- the FM-1 ---- */
 let ae = null;
 const sim = () => (ae && ae.link.level ? ae.link : null);
-const wait = ms => (sim() ? (sim().run(ms), Promise.resolve()) : new Promise(r => setTimeout(r, ms)));
+const wait = ms => (sim() ? (sim().run(ms), new Promise(r => setImmediate(r))) : new Promise(r => setTimeout(r, ms)));
 async function usbLinks() {
   let midi;
   try { const m = await import('@julusian/midi'); midi = m.default ?? m; } catch (e) { throw new Error(`USB MIDI isn't installed: run "npm install" in tools/ae-fm1-mcp (${e.message}).`); }
@@ -126,7 +126,8 @@ async function keep() {
     return `${gaps ? `Audio gaps meanwhile: ${gaps}. ` : ''}${ae.names_[st.slot]} is back as it was, unsaved changes included${st.playing ? '; PLAY was playing and is stopped now' : ''}.`;
   };
 }
-const kept = f => async (args, say) => { const back = await keep(); let r, after; try { r = await f(args, say); } finally { after = await back(); } return { bad: r.bad, text: `${r.text} ${after}` }; };
+let putBack = null;                                                      /* what a check still owes the person: their sound (see leave) */
+const kept = f => async (args, say) => { const back = putBack = await keep(); let r, after; try { r = await f(args, say); } finally { after = await back(); putBack = null; } return { bad: r.bad, text: `${r.text} ${after}` }; };
 
 const LEAVE = 'setup.screen';
 const WALK = { HOME: ['AE FM1'], EDIT: ['OSCILLATORS', 'OSCILLATORS', 'OSCILLATORS'], ENV: ['FILTER', 'FILTER', 'FILTER ENVELOPE', 'AMP ENVELOPE'], LFO: ['LFO'],
@@ -495,7 +496,7 @@ const TOOLS = [
   { name: 'check_midi', title: 'Check MIDI', description: `Sends pitch bend, mod wheel, sustain pedal and a clock as a keyboard and a DAW would, and checks what the FM-1 does with them. ${BACK}`, props: {}, run: report(checkMidi) },
   { name: 'check_sounds', title: 'Check the built-in sounds', description: `Plays a chord on every built-in sound. ${BACK}`, props: { seconds: { type: 'number', minimum: 0.2, maximum: 4 } }, run: report(checkSounds) },
   { name: 'check_load', title: 'Check the load', description: `Holds six notes on STRESS TEST and watches the load, late blocks, audio gaps and both cores. ${BACK}`, props: { seconds: { type: 'integer', minimum: 3, maximum: 300 } }, run: report(checkLoad) },
-  { name: 'check_everything', title: 'Check everything', description: `Every check, one after another. ${BACK} A few minutes on an FM-1: tell the person before you start, and if it is moved to the background, wait for its result rather than starting it again.`, props: {}, run: checkEverything },
+  { name: 'check_everything', title: 'Check everything', description: `Every check, one after another. ${BACK} A few minutes on an FM-1: tell the person before you start. It answers Still running until it is done: call it again to go on waiting.`, props: {}, run: checkEverything },
 ];
 const toolList = () => TOOLS.map(t => ({ name: t.name, title: t.title, description: t.description,
   inputSchema: { type: 'object', properties: t.props, ...(t.need ? { required: t.need } : {}), additionalProperties: false },
@@ -503,9 +504,33 @@ const toolList = () => TOOLS.map(t => ({ name: t.name, title: t.title, descripti
 
 /* ---- JSON-RPC ---- */
 const INSTRUCTIONS = `Æ FM1 is an analog-behaving subtractive synth on an M-VAVE FM-1, plugged in over USB. Six voices sit on a circuit board you can crowd: CONDITION is how worn the parts are, RAIL how weak the supply, BIAS how hard it is pushed, PROXIMITY how much the voices disturb each other. The idea comes from an article by Mark Barton. PLAY starts a pattern: an arpeggio, a chord progression, a Euclidean rhythm, a Turing machine, or the last chord held (pattern.play). Several built-in sounds each show one analog quirk, and list_sounds says what to turn to hear it go: good for explaining what the synth does.
-You can work it with the person (controls, buttons, knobs, notes, sounds) and test it: check_everything runs every check, and each check_ tool runs one. The checks play out loud and take a while, so say so first. They put everything back and save nothing. They can't hear or see the FM-1: they read what the firmware says about itself, so ask the person what they hear, and to look at the lights and the screen. Never save a sound unless they ask.`;
+You can work it with the person (controls, buttons, knobs, notes, sounds) and test it: check_everything runs every check, and each check_ tool runs one. The checks play out loud and take a while, so say so first. A long one answers Still running: call the same check again until it gives its result. They put everything back and save nothing. They can't hear or see the FM-1: they read what the firmware says about itself, so ask the person what they hear, and to look at the lights and the screen. Never save a sound unless they ask.`;
 const out = m => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n');
 let chain = Promise.resolve();
+/* A check can outlast what a call may take, and an app that gives up on a call may stop this program with the person's sound still
+ * put aside. So a check runs by itself: a call waits a while for it, then says how far it is, and the next call goes on waiting */
+const PATIENCE = +(process.env.AE_PATIENCE ?? (simAt > 0 ? 0 : 40000));          /* 0: for as long as it takes */
+let job = null;
+async function runCheck(t, args, say) {
+  if (!job) {
+    const j = job = { name: t.name, at: '', done: false };
+    j.end = t.run(args, (i, n, m) => { j.at = `${m}, ${i + 1} of ${n}`; j.say?.(i, n, m); }).then(text => ({ text }), error => ({ error })).then(r => { j.done = true; return r; });
+  }
+  job.say = say;
+  const r = await (PATIENCE ? Promise.race([job.end, new Promise(ok => setTimeout(ok, PATIENCE))]) : job.end);
+  if (!r) return `Still running${job.at ? ` (${job.at})` : ''}. Call ${job.name} again to go on waiting for its result; it doesn't start over. Until then leave the FM-1 alone: it puts the person's sound back at the end.`;
+  job = null;
+  if (r.error) throw r.error;
+  return r.text;
+}
+/* stopped in the middle of a check: the person's sound first */
+let leaving = false;
+async function leave() {
+  if (leaving) return; leaving = true;
+  if (putBack) { ae.stop = true; try { await wait(50); ae.stop = false; await putBack(); process.stderr.write('ae-fm1: stopped in a check, and put the sound back\n'); } catch (e) { process.stderr.write(`ae-fm1: ${e.message}\n`); } }
+  if (ae) ae.link.close();
+  process.exit(0);
+}
 async function call(id, { name, arguments: args = {}, _meta }) {
   const t = TOOLS.find(x => x.name === name), token = _meta?.progressToken;
   if (!t) return out({ id, error: { code: -32602, message: `No tool "${name}"` } });
@@ -513,8 +538,13 @@ async function call(id, { name, arguments: args = {}, _meta }) {
   const say = token === undefined ? undefined : (i, of, message) => { if (Date.now() - sent > 1000) { sent = Date.now(); out({ method: 'notifications/progress', params: { progressToken: token, progress: ++n, message: `${message} (${i + 1} of ${of})` } }); } };
   try {
     for (const k of t.need || []) if (args[k] === undefined) throw new Error(`"${k}" is missing.`);
-    await fm1();
-    out({ id, result: { content: [{ type: 'text', text: await t.run(args, say) }] } });
+    const check = name.startsWith('check_');
+    if (job && job.name !== name) {
+      if (!job.done) throw new Error(`${job.name} is still running${job.at ? ` (${job.at})` : ''}. Call ${job.name} again to wait for its result first.`);
+      job = null;
+    }
+    if (!job) await fm1();
+    out({ id, result: { content: [{ type: 'text', text: check ? await runCheck(t, args, say) : await t.run(args, say) }] } });
   } catch (e) { out({ id, result: { content: [{ type: 'text', text: e.message }], isError: true } }); }
 }
 function serve() {
@@ -527,6 +557,7 @@ function serve() {
     if (m.method === 'tools/list') return out({ id: m.id, result: { tools: toolList() } });
     if (m.method === 'tools/call') { chain = chain.then(() => call(m.id, m.params || {})); return; }   /* one at a time: it is one instrument */
     out({ id: m.id, error: { code: -32601, message: `No method ${m.method}` } });
-  }).on('close', () => chain.then(() => { if (ae) ae.link.close(); process.exit(0); }));
+  }).on('close', () => chain.then(() => (job ? leave() : (ae && ae.link.close(), process.exit(0)))));
+  for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, leave);
 }
 if (!process.argv.includes('--tools')) serve(); else console.log(JSON.stringify(toolList()));

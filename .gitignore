@@ -1,8 +1,13 @@
-/build/
 /base/
+/build/
+/rel/
 app/build/
 app/web/
 node_modules/
+__pycache__/
+.DS_Store
 listening/
-# holds the firmware: for a release, not the source
+# made by build.sh, and in every release: these hold the firmware, or are read on the web page
 site/AE FM1 Installer.html
+site/AE FM1 Guide.html
+site/ae-fm1.fwsc

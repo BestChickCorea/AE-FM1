@@ -11,9 +11,10 @@ import path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { Updater, unpack7 } from "../base/web/fm1ota.js";
 import { productOf, logicalImage, checkUfw } from "../base/web/fm1pkg.js";
-const version = (await import("node:fs")).readFileSync(new URL("../app/app.h", import.meta.url), "utf8").match(/APP_VERSION "([^"]+)"/)[1];
+const version = process.env.AE_VERSION || (await import("node:fs")).readFileSync(new URL("../app/app.h", import.meta.url), "utf8").match(/APP_VERSION "([^"]+)"/)[1];
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM || import.meta.url)("playwright");
+const need = createRequire(process.env.PLAYWRIGHT_FROM || import.meta.url);
+const { chromium } = (() => { try { return need('playwright'); } catch { return need('playwright-core'); } })();
 const page_ = path.join(ROOT, "site/AE FM1 Installer.html"), html = fs.readFileSync(page_, "utf8");
 let fails = 0;
 const check = (ok, m) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${m}`); if (!ok) fails++; };
@@ -21,10 +22,10 @@ const check = (ok, m) => { console.log(`  ${ok ? "ok  " : "FAIL"} ${m}`); if (!o
 const files = JSON.parse(html.match(/const FILES = (\{.*?\});\n/)[1]);
 const pk = Object.keys(files).find((k) => k.includes("ae-fm1"));
 const raw = new Uint8Array(Buffer.from(files[pk], "base64"));
-check(Buffer.compare(Buffer.from(raw), fs.readFileSync(path.join(ROOT, "app/build/ae-fm1.fwsc"))) === 0, "the package in the page is the one just built");
+check(Buffer.compare(Buffer.from(raw), fs.readFileSync(path.join(ROOT, "site/ae-fm1.fwsc"))) === 0, "the package in the page is the one just built");
 const image = logicalImage(raw);
 let good = true; try { checkUfw(image); } catch (e) { good = false; }
-check(good && productOf(raw) === "FM-1_31900", "its checksums and identity");
+check(good && /^FM-1_319\d*$/.test(productOf(raw)), "its checksums and identity");
 
 { // the real loader, a simulated flash
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ae-")), exe = path.join(tmp, "ldr"), nor = path.join(tmp, "nor");
@@ -61,7 +62,7 @@ check(good && productOf(raw) === "FM-1_31900", "its checksums and identity");
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--autoplay-policy=no-user-gesture-required', '--no-sandbox'] });
 for (const midi of [true, false]) {
   const ctx = await b.newContext({ viewport: { width: 900, height: 900 }, offline: true }), p = await ctx.newPage(), errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
@@ -77,7 +78,7 @@ for (const midi of [true, false]) {
   } else {
     check(await p.isEnabled("#go") && (await p.textContent("#status")).includes(`Æ FM1 ${version}`), "opened from disk, offline: the package loads, Install is on");
     const bk = await p.textContent("#bk");
-    check(/Earlier ones have run on one FM-1 so far/.test(bk) && /M-Flasher/.test(bk), "it says how little this has run, and when to copy the whole FM-1");
+    check(/It has been tried on one FM-1 only/.test(bk) && /M-Flasher/.test(bk), "it says how little this has run, and when to copy the whole FM-1");
     check(await p.locator("#bk button:visible").count() > 0 && /12 sounds/.test(bk), "it backs up and restores your sounds, settings and patterns");
     check(await p.isVisible("#mbootopt") && !await p.isChecked("#mboot"), "m-bootloader is offered and not ticked");
     if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], "installer.png") });

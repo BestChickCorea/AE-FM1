@@ -1,0 +1,98 @@
+# the guide's pictures
+wait 2500
+key 7 down
+key 11 down
+key 14 down
+wait 700
+shot screen-home.png
+tap GLO
+wait 300
+shot screen-board.png
+key 7 up
+key 11 up
+key 14 up
+tap HOME
+turn K1 3
+wait 200
+shot screen-turn.png
+wait 1800
+tap ENV
+wait 100
+shot screen-filter.png
+tap ARP
+wait 60
+tap ARP
+wait 60
+tap ARP
+wait 60
+expect page 18
+tap PLAY
+wait 1700
+shot screen-euclid.png
+tap PLAY
+tap ARP
+wait 60
+tap ARP
+wait 60
+tap SAVE
+wait 60
+turn K4 1
+key 13 down
+wait 30
+key 13 up
+key 8 down
+wait 30
+key 8 up
+key 6 down
+wait 30
+key 6 up
+key 7 down
+wait 30
+key 7 up
+key 19 down
+wait 30
+key 19 up
+wait 60
+shot screen-save.png
+tap HOME
+wait 1800
+press GLO
+wait 1000
+shot screen-large.png
+release GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+tap GLO
+wait 60
+expect page 23
+turn K1 2
+wait 1800
+key 8 down 52
+wait 120
+shot screen-touch.png
+key 8 up
+turn K1 -2
+tap GLO
+wait 1800
+midi E0 00 58
+midi B0 01 50
+clock 96 21
+shot screen-midi.png
+midi E0 00 40
+midi B0 01 00
+wait 600
+tap GLO
+wait 200
+expect page 25
+turn K1 2
+wait 1800
+shot screen-comfort.png

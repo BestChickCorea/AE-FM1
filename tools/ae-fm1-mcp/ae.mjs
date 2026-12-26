@@ -21,6 +21,7 @@ export class AE {
   }
   /* one at a time: each answer belongs to the message before it */
   ask(cmd, body = [], ms = 1500) {
+    if (this.stop) return new Promise(() => {});        /* (the program is stopping: a check in the middle goes no further) */
     const go = () => new Promise((yes, no) => {
       this.waiting = { cmd, yes, no, timer: setTimeout(() => { this.waiting = null; this.lost = true; no(new Error('The FM-1 did not answer.')); }, ms) };
       try { this.link.send([...HEAD, cmd, ...body, 0xF7]); } catch (e) { clearTimeout(this.waiting?.timer); this.waiting = null; this.lost = true; no(e); }

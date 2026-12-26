@@ -1,71 +1,75 @@
-# Æ FM1
+<h1 align="center">Æ FM1</h1>
 
-An analog-behaving synth for the M-VAVE FM-1, with a circuit board you can crowd. Inspired by Mark Barton's
+<p align="center"><b>A synth for the M-VAVE FM-1 with the faults of a real circuit board.</b><br>
+Turn them up, turn them off, or move the parts around.</p>
+
+<p align="center">
+<a href="https://bestchickcorea.github.io/AE-FM1/emu/"><img src="docs/img/readme/btn-try.svg" height="52" alt="Play it in your browser"></a>&nbsp;
+<a href="https://bestchickcorea.github.io/AE-FM1/install/"><img src="docs/img/readme/btn-install.svg" height="52" alt="Install it"></a>&nbsp;
+<a href="https://bestchickcorea.github.io/AE-FM1/manual/"><img src="docs/img/readme/btn-guide.svg" height="52" alt="Read the guide"></a>
+</p>
+
+<p align="center"><a href="https://bestchickcorea.github.io/AE-FM1/emu/"><img src="docs/img/readme/emulator.png" width="860" alt="The emulator: an FM-1 drawn in the browser, its screen showing a circuit board with six voices"></a><br>
+<sub>The real firmware, running in a browser. <b>You don't need an FM-1 to try it.</b></sub></p>
+
+Old synths sound alive because nothing in them was perfect. Æ FM1 gives you each kind of fault as a knob:
+
+| Knob | At 0 | Turned up |
+| --- | --- | --- |
+| **CONDITION** | Fresh from the factory | Worn parts. No two voices agree |
+| **RAIL** | A firm power supply | A weak one. Big chords pull it down, and everything sags together |
+| **BIAS** | Clean | Bruised transistors that bend the wave, more as you play more |
+| **PROXIMITY** | Voices far apart | Voices crowded together, warming and leaking into each other |
+
+The idea is Mark Barton's:
 [Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
-Version 0.11-dev, in development ([changes](CHANGELOG.md)). It has been tested on one FM-1 up to 0.10-dev.
 
-The name is written AE FM1 in code, file names and USB.
+<table>
+<tr>
+<td width="25%" valign="top"><img src="docs/img/screen-board.png" width="200" alt="The board on the FM-1's screen"><br><b>A board you can change.</b> Four layouts, or drag the parts in the emulator.</td>
+<td width="25%" valign="top"><img src="docs/img/screen-touch.png" width="200" alt="The Touch page"><br><b>Keys that feel you.</b> A short lesson learns your soft and hard.</td>
+<td width="25%" valign="top"><img src="docs/img/screen-euclid.png" width="200" alt="The Euclid page"><br><b>It plays by itself,</b> in time with your DAW.</td>
+<td width="25%" valign="top"><img src="docs/img/screen-large.png" width="200" alt="Large print"><br><b>Easy to read, and to hear.</b> Large print, eight themes, sound cues.</td>
+</tr>
+</table>
 
-**Try it:** open `site/AE FM1 Emulator.html` in a browser. It is one file and needs no server.
+* **34 sounds.** Ten of them show one analog quirk each, and say what to turn to hear it go. Room for 12 of your own, named on the FM-1
+* **Six voices** over both cores: two oscillators whose waves slide into each other, a sub, a ladder filter, chorus, delay, reverb
+* **CHIP HEAT** uses the FM-1's own temperature sensor. A cold start is out of tune, and settles as it warms
+* **MIDI:** pitch bend, mod wheel, sustain pedal and clock
+* **For Claude:** [AE-FM1.mcpb](https://bestchickcorea.github.io/AE-FM1/claude/AE-FM1.mcpb) lets the Claude desktop app explain, play and test it
+  ([more](tools/ae-fm1-mcp/README.md))
+
+> **This is a beta.** It has been tried on one FM-1 ([what was tested, and what was not](docs/release-notes.md)). **Back up first:**
+> copy the whole FM-1 with [M-Flasher](https://github.com/jvitkauskas/m-flasher), because Æ FM1 saves its sounds where other
+> firmwares save theirs. Installing is at your own risk. Unofficial: not made or endorsed by M-VAVE.
+
+[Releases and downloads](https://github.com/BestChickCorea/AE-FM1/releases) · [Changes](CHANGELOG.md) · [Web page](https://bestchickcorea.github.io/AE-FM1/)
+
+## Build and test
+
+    git clone https://github.com/BestChickCorea/AE-FM1 && cd AE-FM1
+    ./build.sh              # everything, into site/ (./build.sh --release X.Y-beta for a release)
+    tests/run_tests.sh      # the engine, the simulator, random playing, the assistant, the pages
+
+It needs Python with Pillow, a C compiler, Node.js, and Julius Vitkauskas's
+[pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm) (`FM1B_OPEN_TC` is its `bin/`; `tools/pi32v2.lock` has the version). The
+emulator needs Emscripten, or clang with a WASI C library. `build.sh` fetches fm1-base by itself.
 
 | Path | What |
 | --- | --- |
 | `AE_FM1_Build_Doc.md` | The design, and why |
-| `app/dsp/` | The engine, the board and the effects: portable C99 |
-| `app/app.c`, `screen.inc`, `remote.inc`, `sounds.inc` | The firmware's app on fm1-base |
-| `web/` | The emulator page's source |
-| `tests/` | Engine tests, a host simulator script, a browser test |
-| `site/` | The built emulator |
-| `tools/ae-fm1-mcp/` | An MCP server that works the FM-1 over USB and tests it; `site/AE-FM1.mcpb` is it as a Claude desktop extension |
-| `tools/make_glyphs.py` | Makes `app/ae_glyph.h`, the letter Æ for the screen |
-| `tools/make_installer.py` | Makes the installer page, with the firmware inside, from a package you have built |
+| `app/dsp/` | The engine, the board, the effects and the patterns: portable C99. It keeps its working title as a prefix, `lossy_` |
+| `app/app.c`, `screen.inc`, `look.inc`, `cue.inc`, `remote.inc`, `sounds.inc` | The firmware's app on fm1-base |
+| `docs/guide.html`, `web/` | The guide, the emulator and the front page |
+| `tests/` | Everything that runs without an FM-1 |
+| `tools/ae-fm1-mcp/` | The assistant |
+| `tools/patches/` | What AE FM1 adds to its own copy of fm1-base: the temperature sensor |
+| `.github/workflows/` | Tests on every push. The Release workflow makes a release, and a release updates the web page |
 
-    tools/get_base.sh                                        # fm1-base, pinned, into base/ (once)
-    tests/engine/run.sh                                      # the engine's tests
-    python3 base/tools/build.py app --host                   # the simulator; then app/build/host/ae-fm1_host app/tests/basic.txt OUT
-    PATH="$PWD/tools/wasi:$PATH" python3 base/tools/build.py app --web && python3 tools/make_emulator.py
+The name is written AE FM1 in code, file names and USB.
 
-    FM1B_OPEN_TC=PATH_TO_LLVM/bin python3 base/tools/build.py app   # the FM-1 package, with pi32v2-llvm
-    tools/make_installer.py                                  # then site/AE FM1 Installer.html
-    tools/make_mcpb.sh                                       # then site/AE-FM1.mcpb
-    node tests/monkey.mjs                                    # random playing: nothing stuck, nothing lost
-    node tests/quirks.mjs                                    # does each explaining sound do what it says?
-    node tools/ae-fm1-mcp/test_mcp.mjs                       # its tests
-    node tests/emulator.mjs; node tests/installer.mjs        # both pages in Chrome (Playwright)
+## Thanks
 
-Before installing, copy the whole FM-1 with [M-Flasher](https://github.com/jvitkauskas/m-flasher): Æ FM1 saves its sounds
-where other firmwares save theirs. Between versions of Æ FM1, the installer backs them up and restores them.
-
-**Pages:** press a button again for its next page. Dots and a count such as 2/3 show which one you are on.
-
-**Patterns:** ARP opens them (arpeggio, chord progressions, Euclidean rhythms, a Turing machine, hold), and PLAY starts the
-one shown last. ALGORITHM is the tempo on those pages, or tap it: hold SEL and tap PLAY.
-
-**Sounds that explain:** F15 to F24 each show one analog quirk, and HOME says what to turn to hear it go. F25 to F33 are
-after familiar kinds of synth, set by what is known of their circuits, not measured against one.
-
-**Easier to see and use:** eight color themes, two of them high contrast, each checked for contrast; large print, held (GLO)
-or always on; low motion; text for a [screen reader](https://github.com/charlesvestal/fm1-reader). SEL tapped twice stays
-on, so every combination works with one hand.
-
-**With SEL:** FX compares your edit with the sound as saved, SEQ changes poly, mono and unison, GLO opens the settings,
-PLAY taps the tempo, REC fits new parts, SAVE brings back the old ones, HOME silences everything.
-
-**Touch:** on GLO's last page, TOUCH makes notes louder and brighter the harder you press. REC there teaches it your own soft
-and hard. OFF, as it comes, plays every note the same.
-
-**MIDI:** pitch bend, mod wheel, sustain pedal and clock, on GLO's last page. With CLOCK on FOLLOW, PLAY's patterns keep your
-computer's time and stop with it; on START they start with it too; OWN leaves them alone.
-
-**Comfort:** on GLO's last page. SOUND CUES are quiet tones for a knob's middle and ends, pages and saves. EAR COMFORT softens the
-highs, keeps the filter from whistling and holds the peaks down. EAR BREAK reminds you to rest after 20, 30 or 45 minutes of
-notes. All of them are off as it comes.
-
-**Naming:** press SAVE, then K1 and K2 change the name a letter at a time, or turn K4 and type it on the keys: A to Z, then space.
-
-**Load page:** press GLO three times. It shows the load now, its peak, whether both cores run, late blocks and audio gaps.
-Pick the last factory sound, STRESS TEST, then press PLAY: on this page it holds six notes.
-
-Built on [fm1-base](https://github.com/charlesvestal/fm1-base) and felucca-bsp. The engine keeps its working title as a prefix: `lossy_`.
-
-Licence: MPL-2.0.
+Built on [fm1-base](https://github.com/charlesvestal/fm1-base) by Charles Vestal and its felucca-bsp. The package carries three files
+from JieLi's AC79 SDK (Apache-2.0), as every FM-1 package does. Æ FM1 is [MPL-2.0](LICENSE).

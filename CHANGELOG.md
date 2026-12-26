@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11-beta
+
+The first release. As 0.11-dev, with a guide, a web page, a one-command build, and tests on GitHub.
+
+- The assistant's long checks run by themselves and answer in pieces. One that outlasted its call was stopped halfway, and lost
+  the unsaved edit it had put aside. If it is stopped now, it puts your sound back first.
+
 ## 0.11-dev
 
 - **Name a sound on the FM-1.** On the save screen K1 is the place, K2 the letter, K3 clears; or turn K4 and type on the keys: A to Z,
