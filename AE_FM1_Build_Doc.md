@@ -225,10 +225,11 @@ An option, off by default, that lets the FM-1's own warmth join the drift.
 
 - **The sensor works.** JieLi's header `p33.h` names the bits (`P3_ANA_CON4`: bit 0 turns the detector on, bits 1 to 3 choose the source, 3 is temperature); converter channel 15 reads it. Measured on one FM-1, 25 December 2026: 338 counts at a cool start, 351 a minute later, 363.5 after 16 minutes. [TEST]
 - **What it means here:** the warm-up is the signal. Cold, the voices are out of tune, each by its own amount: on THRIFT PAD (CONDITION 92) some 11 cents sharp, a chord's notes 16 apart, and into tune over some 25 minutes. The chip itself is nearly warm in a minute, so it warms a modelled board (time constant 10 minutes) that starts at the first reading: the start temperature decides how far out and how long. Warm, they are in tune. At CONDITION 0 it does nothing.
-- **It learns this FM-1's own warmth:** on for 10 minutes or more and moved by under a count in 4. Until the first time it does nothing. It is kept with the settings.
+- **It learns this FM-1's own warmth:** on for 10 minutes or more and moved by under a count in 4. Until the first time it does nothing. It is kept with the settings and not learned again by itself, so it is a fixed optimum: within 2 counts the synth is in tune, colder sharp, hotter flat, and a cold room may leave it short of the optimum until TUNE.
 - **TUNE makes the present temperature the new zero,** so you warm up, tune and play, as with a real one.
 - **It replaces the fake WARM-UP** from the last version: this one is real.
 - **Playing hard barely shows:** about 1 count at full load. Plugging USB in or out moves it by half a count at most, so it is heat and not the supply. [TEST]
+- **One anchor so far:** about 338 counts at switch-on in a room of 66 to 68 °F. A second room temperature would give degrees per count.
 - **Not known:** degrees per count, and how other FM-1s differ. The scale was chosen for the sound.
 - **In the emulator** there is no sensor, so a slider stands in.
 

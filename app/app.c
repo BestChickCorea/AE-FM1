@@ -51,6 +51,7 @@ static PLAT_POOL lossy_fxmem_t fxmem;
 static PLAT_POOL lossy_t eng;
 static PLAT_POOL patch_t user[NUSER];
 static settings_t set;
+static int heat_stays(void);              /* screen.inc */
 static char name[16];
 static lossy_board_t board;              /* as it is now, ready-made or your own */
 static int two_cores;
@@ -698,8 +699,13 @@ static void press(uint32_t b, int sh)
         }
         return;
     case B_REC:
-        if (ui.page == PG_LOAD && !sh) {
+        if (ui.page == PG_LOAD && !sh && !heat_stays()) {       /* (it says TUNE IT: then REC does) */
             ui.peak = 0, ui.late0 = late, ui.redraw = 1;
+            return;
+        }
+        if (ui.page == PG_LOAD && sh) {  /* (with SEL) CHIP HEAT's optimum, from the beginning */
+            set.warm = 0, eng.chip_ref = 0.0f, lossy_chip_heat(&eng, 0.0f), save_ask(OBJ_SETTINGS);
+            app_say("LEARNING THE HEAT", "15 MINUTES, THEN KEPT");
             return;
         }
         if (sh) {

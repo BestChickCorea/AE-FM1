@@ -2,7 +2,7 @@
 
 An analog-behaving synth for the M-VAVE FM-1, with a circuit board you can crowd. Inspired by Mark Barton's
 [Why Modern Digital Synthesis Is More Analog Than Analog](https://cherryaudio.com/news/why-modern-digital-synthesis-is-more-analog-than-analog-by-mark-barton).
-Version 0.8.2-dev, in development ([changes](CHANGELOG.md)). It has been tested on one FM-1 up to 0.8.1-dev.
+Version 0.8.3-dev, in development ([changes](CHANGELOG.md)). It has been tested on one FM-1 up to 0.8.1-dev.
 
 The name is written AE FM1 in code, file names and USB.
 

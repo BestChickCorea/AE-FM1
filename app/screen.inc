@@ -195,17 +195,25 @@ static void v_voices(void)               /* each voice: how loud, how warm, how 
  * settles in some 15 minutes. Where it settles is this FM-1's own (and its room's), so it is learned: on for 10 minutes and
  * moved by under a count in 4. Until the first time CHIP HEAT is told nothing. A count is taken as 0.4 "degrees": a cold
  * start is then 10, which at full CONDITION puts the voices some 16 cents sharp and 20 apart (chosen by the sound; the real degrees are
- * not known). Learned again only when a count and a half off, as each time is a flash write.
+ * not known). It is learned once and then stays, so that the room matters: in a cold one the FM-1 may settle short of it and
+ * stay sharp, in a hot one go past it and lean flat, until REC tunes it. Within ZONE of it, it is in tune: that is how much
+ * the settled reading varied over an evening. SEL + REC on the LOAD page learns it again.
  *
  * The chip itself is most of the way there in a minute. In an instrument the board and the case follow far more slowly, so
  * what CHIP HEAT is told is not the chip but a board warmed by it: it starts at the first reading (after an hour off, chip
  * and board are the room's; after a short stop both are still warm) and follows with a time constant of 10 minutes. So the
  * temperature at the start decides how far out it is and how long it takes: from cold some 25 minutes. */
 #define BOARD_S 600.0f
+#define ZONE 20.0f
 #define CHIP_N 16u
 static const uint8_t CHIP_MIN[CHIP_N] = {0, 1, 2, 3, 4, 6, 8, 10, 13, 16, 20, 25, 30, 40, 50, 60};
 static struct { int16_t t[CHIP_N]; int32_t past; uint32_t n, t0, past_at, told; float board; } chip;
 static int32_t chip_now(void) { const int32_t v = plat_chip_raw(); return v < 0 ? -1 : (v * 10 + 16) / 32; }
+static float chip_off(float c)           /* tenths of a count outside the zone: under 0 cold, over 0 hot, 0 in tune */
+{
+    const float d = c - (float)set.warm;
+    return d > ZONE ? d - ZONE : d < -ZONE ? d + ZONE : 0.0f;
+}
 static void chip_step(uint32_t now)
 {
     const int32_t a = chip_now();
@@ -222,25 +230,49 @@ static void chip_step(uint32_t now)
     chip.told = now;
     if (now - chip.past_at >= 240000u) {
         d = a - chip.past;
-        if (now - chip.t0 >= 600000u && d < 10 && d > -10 && (a - (int32_t)set.warm >= 15 || (int32_t)set.warm - a >= 15))
+        if (now - chip.t0 >= 600000u && d < 10 && d > -10 && !set.warm)
             set.warm = (uint16_t)a, save_ask(OBJ_SETTINGS);
         chip.past = a, chip.past_at = now;
     }
     if (set.warm)
-        lossy_chip_heat(&eng, 0.04f * (chip.board - (float)set.warm));
+        lossy_chip_heat(&eng, 0.04f * chip_off(chip.board));
 }
-static uint32_t chip_left(void)          /* minutes until THRIFT PAD is within a cent (2.2 counts), if the chip is warm by now */
+/* where it stands. Within the first 15 minutes the chip is taken to be on its way to the optimum; after that it is where it
+ * is, and a board that will not reach the zone is said to stay out. */
+enum { HEAT_LEARN, HEAT_IN, HEAT_COLD, HEAT_HOT, HEAT_STAYS_COLD, HEAT_STAYS_HOT, HEAT_TUNED };
+static uint32_t chip_state(uint32_t *min)
 {
-    float d = chip.board - (float)set.warm;
-    uint32_t m = 0;
-    for (d = d < 0.0f ? -d : d; d > 22.0f && m < 60u; m++)
-        d *= 0.905f;
-    return m;
+    const float goal = plat_ms() - chip.t0 < 900000u ? (float)set.warm : (float)chip_now(), off = chip_off(chip.board);
+    float b = chip.board;
+    uint32_t m;
+    *min = 0;
+    if (!set.warm)
+        return HEAT_LEARN;
+    if (eng.chip_ref > 0.1f || eng.chip_ref < -0.1f)
+        return HEAT_TUNED;
+    if (off == 0.0f)
+        return HEAT_IN;
+    for (m = 0; m < 60u && chip_off(b) != 0.0f; m++)
+        b += (goal - b) * 0.095f;
+    if (m >= 60u)
+        return off < 0.0f ? HEAT_STAYS_COLD : HEAT_STAYS_HOT;
+    *min = m;
+    return off < 0.0f ? HEAT_COLD : HEAT_HOT;
 }
+static int heat_stays(void) { uint32_t m; const uint32_t s = chip_state(&m); return s == HEAT_STAYS_COLD || s == HEAT_STAYS_HOT; }
 static void tenths(char *t, int32_t v)
 {
     char n[12];
     num(v / 10, n), cat(t, n), cat(t, "."), num(v % 10, n), cat(t, n);
+}
+static void heat_text(char *t)
+{
+    static const char *const T[] = {"LEARNING: 15 MINUTES", "HEAT: IN TUNE", "COLD: IN TUNE IN ", "HOT: IN TUNE IN ", "STAYS COLD: TUNE IT", "STAYS HOT: TUNE IT", "TUNED BY HAND"};
+    char n[12];
+    uint32_t min;
+    cat(t, T[chip_state(&min)]);
+    if (min)
+        num((int32_t)min, n), cat(t, n), cat(t, " MIN");
 }
 static void v_load(void)                 /* how hard the FM-1 is working: the number the browser can't give */
 {
@@ -261,13 +293,7 @@ static void v_load(void)                 /* how hard the FM-1 is working: the nu
     cv_text(10, 76, &FONT_S, t, C_GRAY);
     t[0] = 0;
     if (chip.n) {
-        if (!set.warm) {
-            cat(t, "CHIP "), tenths(t, chip_now()), cat(t, "   LEARNING: 15 MINUTES");
-        } else if (chip_left()) {
-            cat(t, "WARMING UP: "), num((int32_t)chip_left(), n), cat(t, n), cat(t, " MIN   "), tenths(t, (int32_t)chip.board), cat(t, " OF "), tenths(t, set.warm);
-        } else {
-            cat(t, "WARMED UP   "), tenths(t, (int32_t)chip.board), cat(t, " OF "), tenths(t, set.warm);
-        }
+        heat_text(t), cat(t, "   "), tenths(t, set.warm ? (int32_t)chip.board : chip_now());
     } else {
         cat(t, "CHIP SENSOR: NOT READ");
     }

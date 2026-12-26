@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.3-dev
+
+- **CHIP HEAT has an optimal temperature,** the one this FM-1 learned the first time it warmed up, and keeps it. Near it (2
+  counts either way) the synth is in tune; colder it is sharp, hotter it leans flat. So the room matters: in a cold one it takes
+  longer, and may never quite get there until REC tunes it.
+- The LOAD page says where it stands: COLD or HOT with the minutes left, IN TUNE, or STAYS COLD: TUNE IT. SEL + REC on that page
+  learns the optimum again.
+
 ## 0.8.2-dev
 
 - **CHIP HEAT takes its time.** The chip warms in a minute, so the effect was gone in one. Now it warms a slower board, as in a
